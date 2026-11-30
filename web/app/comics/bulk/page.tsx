@@ -108,6 +108,12 @@ export default function BulkComicsPage() {
     setChapters((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   }
 
+  function removeChapter(id: string) {
+    setChapters((prev) => prev.filter((c) => c.id !== id));
+    panelsRef.current.delete(id);
+    pendingFilesRef.current.delete(id);
+  }
+
   async function addChapterFiles(files: FileList | File[]) {
     // Clear previous conversion errors — stale errors from an earlier batch
     // should not persist while the user adds a fresh set of files.
@@ -312,6 +318,8 @@ export default function BulkComicsPage() {
     // (pure art chapter, wrong language detection) would just spin.
     const bubbles = currentPanels.flatMap(panelToChapterBubbles);
     if (!bubbles.length) {
+      // OCR built the panels array but the pipeline stops here — clean it up.
+      panelsRef.current.delete(chapterId);
       patchChapter(chapterId, {
         status: "error",
         error: "No dialogue found in this chapter after OCR.",
@@ -358,6 +366,8 @@ export default function BulkComicsPage() {
     } catch (err) {
       const msg =
         err instanceof AdaptRequestError ? err.message : "Adapting this chapter failed.";
+      // Adaptation failed — OCR panels are no longer needed; clean them up.
+      panelsRef.current.delete(chapterId);
       patchChapter(chapterId, { status: "error", error: msg });
       return;
     }
@@ -565,7 +575,17 @@ export default function BulkComicsPage() {
           {chapters.length > 0 && (
             <div className="mt-6 space-y-2">
               {chapters.map((chapter) => (
-                <ChapterRow key={chapter.id} meta={chapter} />
+                <ChapterRow
+                  key={chapter.id}
+                  meta={chapter}
+                  onRemove={
+                    chapter.status === "pending" ||
+                    chapter.status === "error" ||
+                    chapter.status === "done"
+                      ? () => removeChapter(chapter.id)
+                      : undefined
+                  }
+                />
               ))}
             </div>
           )}
@@ -609,7 +629,7 @@ export default function BulkComicsPage() {
   );
 }
 
-function ChapterRow({ meta }: { meta: BulkChapterMeta }) {
+function ChapterRow({ meta, onRemove }: { meta: BulkChapterMeta; onRemove?: () => void }) {
   const progress = chapterProgress(meta);
   const label = chapterStatusLabel(meta);
 
@@ -630,17 +650,43 @@ function ChapterRow({ meta }: { meta: BulkChapterMeta }) {
           <p className={`mt-0.5 text-[12px] ${statusColor}`}>{label}</p>
         </div>
 
-        {meta.status === "done" && meta.downloadUrl ? (
-          <a
-            href={meta.downloadUrl}
-            download={`${meta.name}-castia.zip`}
-            className="shrink-0 rounded-full bg-accent px-4 py-1.5 text-[12px] font-medium text-white transition hover:brightness-110"
-          >
-            Download ZIP
-          </a>
-        ) : meta.status === "error" ? (
-          <span className="shrink-0 text-[12px] text-red-500/80">Failed</span>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-2">
+          {meta.status === "done" && meta.downloadUrl ? (
+            <a
+              href={meta.downloadUrl}
+              download={`${meta.name}-castia.zip`}
+              className="rounded-full bg-accent px-4 py-1.5 text-[12px] font-medium text-white transition hover:brightness-110"
+            >
+              Download ZIP
+            </a>
+          ) : meta.status === "error" ? (
+            <span className="text-[12px] text-red-500/80">Failed</span>
+          ) : null}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              aria-label="Remove chapter"
+              className="rounded-full p-1 text-ink/40 transition hover:bg-black/[0.05] hover:text-ink/70 dark:text-ink-dark/40 dark:hover:bg-white/[0.06] dark:hover:text-ink-dark/70"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2 2L12 12M12 2L2 12"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
 
       {(meta.status === "ocr" ||
