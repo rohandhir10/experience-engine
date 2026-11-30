@@ -82,7 +82,7 @@ export function SignUpForm({
       <h1 className="font-serif text-2xl text-ink dark:text-ink-dark">Create an account.</h1>
       <p className="mt-3 text-[14px] leading-relaxed text-ink/68 dark:text-ink-dark/68">
         You don't need one to use CASTIA — sign up to keep a history of
-        every song you adapt, on any device.
+        every adaptation, across any device.
       </p>
 
       {/* Same "Continue with Google" path /sign-in already offers - this
