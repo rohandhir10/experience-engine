@@ -71,8 +71,10 @@ async function pollJob(
   onProgress?: (progress: ChapterAdaptProgress) => void
 ): Promise<ChapterAdaptResult> {
   const deadline = Date.now() + MAX_POLL_MS;
+  // Poll immediately on entry — the job may already be done (small chapter,
+  // fast path) and sleeping first adds a gratuitous POLL_INTERVAL_MS delay.
+  // Sleep comes at the END of each loop so subsequent polls are still spaced.
   while (Date.now() < deadline) {
-    await sleep(POLL_INTERVAL_MS);
     const res = await fetch(`/api/comics/adapt/jobs/${jobId}`);
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -90,7 +92,8 @@ async function pollJob(
         panels: toAdaptedPanels(body.progress.panels),
       });
     }
-    // "pending" or "running" - keep polling.
+    // "pending" or "running" - wait before the next check.
+    await sleep(POLL_INTERVAL_MS);
   }
   throw new AdaptRequestError(
     "This chapter is taking longer than expected. Please try again in a few minutes."
@@ -133,6 +136,14 @@ async function pollJob(
 // character_bible_updates). Blank/omitted means no cross-chapter
 // character memory for this request, same as every request behaved
 // before this existed.
+// The /api/comics/adapt/start endpoint returns quickly (it only starts a
+// background job and returns a job_id), so 20s is generous — a cold Vercel
+// edge-function spin-up plus a Railway wakeup is the worst case. Without
+// this, a hanging Railway deploy would leave the initial fetch open until
+// the browser's own TCP keepalive times out (minutes), with no visible
+// progress for the user and no way to surface a clear error.
+const START_REQUEST_TIMEOUT_MS = 20_000;
+
 export async function adaptChapter(
   panels: { id: string; text: string; voice?: string; kind?: string }[],
   sourceLanguage: string,
@@ -141,16 +152,31 @@ export async function adaptChapter(
   seriesName?: string
 ): Promise<ChapterAdaptResult> {
   const trimmedSeriesName = seriesName?.trim();
-  const res = await fetch("/api/comics/adapt/start", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      source_language: sourceLanguage,
-      target_language: targetLanguage,
-      panels,
-      ...(trimmedSeriesName ? { series_name: trimmedSeriesName } : {}),
-    }),
-  });
+  const controller = new AbortController();
+  const startTimeout = setTimeout(() => controller.abort(), START_REQUEST_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch("/api/comics/adapt/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source_language: sourceLanguage,
+        target_language: targetLanguage,
+        panels,
+        ...(trimmedSeriesName ? { series_name: trimmedSeriesName } : {}),
+      }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const timedOut = err instanceof Error && err.name === "AbortError";
+    throw new AdaptRequestError(
+      timedOut
+        ? "The adaptation request is taking too long to start. Please try again."
+        : "Adapting this chapter failed."
+    );
+  } finally {
+    clearTimeout(startTimeout);
+  }
   const body = await res.json().catch(() => ({}));
 
   if (!res.ok) {

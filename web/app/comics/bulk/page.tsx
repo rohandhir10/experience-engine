@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import JSZip from "jszip";
@@ -83,6 +83,18 @@ export default function BulkComicsPage() {
   // the bulk page never renders individual panels (only counts).
   const panelsRef = useRef<Map<string, ComicPanel[]>>(new Map());
 
+  // Blob URLs created by buildOutputZip — revoked on unmount to avoid a
+  // persistent memory leak: each URL holds a Blob in browser memory and is
+  // never freed otherwise (there's no browser event for "user finished
+  // downloading", so we can't revoke earlier without breaking the link).
+  const blobUrlsRef = useRef<string[]>([]);
+  useEffect(
+    () => () => {
+      for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
+    },
+    []
+  );
+
   const [sourceLanguage, setSourceLanguage] = useState("English");
   const [sourceLanguageTouched, setSourceLanguageTouched] = useState(false);
   const [targetLanguage, setTargetLanguage] = useState("English");
@@ -97,6 +109,9 @@ export default function BulkComicsPage() {
   }
 
   async function addChapterFiles(files: FileList | File[]) {
+    // Clear previous conversion errors — stale errors from an earlier batch
+    // should not persist while the user adds a fresh set of files.
+    setConversionErrors([]);
     const errors: string[] = [];
     const newMetas: BulkChapterMeta[] = [];
 
@@ -167,8 +182,13 @@ export default function BulkComicsPage() {
         (panelsRef.current.get(chapterId) ?? []).map((p) => (p.id === panelId ? updated : p))
       );
     } catch (err) {
+      // Use the `panel` captured at function entry as the base — avoids a
+      // potentially-failing .find()! re-read on a ref that may have shifted
+      // while the concurrent batch was running other panels.
+      const latestPanel =
+        (panelsRef.current.get(chapterId) ?? []).find((p) => p.id === panelId) ?? panel;
       const errPanel: ComicPanel = {
-        ...(panelsRef.current.get(chapterId) ?? []).find((p) => p.id === panelId)!,
+        ...latestPanel,
         ocrStatus: "error",
         ocrMessage:
           err instanceof OcrRequestError ? err.message : "OCR failed for this panel.",
@@ -241,7 +261,9 @@ export default function BulkComicsPage() {
       compression: "DEFLATE",
       compressionOptions: { level: 1 },
     });
-    return URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    blobUrlsRef.current.push(url);
+    return url;
   }
 
   async function processOneChapter(
