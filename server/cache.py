@@ -94,7 +94,12 @@ def content_id(
 
 
 def comics_content_id(
-    panel_texts: list[str], target_language: str, source_language: str
+    panel_texts: list[str],
+    target_language: str,
+    source_language: str,
+    user_id: str | None = None,
+    series_name: str | None = None,
+    context_note: str | None = None,
 ) -> str:
     """Same storage (get()/set() below) and same content-addressing idea
     as content_id(), for a whole chapter's worth of panels rather than one
@@ -111,9 +116,33 @@ def comics_content_id(
     Order matters (panel_texts must already be in reading order) - two
     chapters with the same panels in a different order are, correctly,
     different results.
+
+    user_id, series_name, context_note are folded in when non-empty:
+    - user_id: prevents cross-user cache pollution (User B silently
+      receiving User A's character-bible-driven adaptation for identical
+      text, which is a correctness bug when their bibles differ, and a
+      privacy concern in any case).
+    - series_name: a chapter adapted with "Solo Leveling" bibles and one
+      adapted with no series name are different results even for the same
+      text, because the adapter uses the bible's voice/honorific state.
+    - context_note: a free-form field that influences the Writers' Room
+      tone/register; two requests with different notes must not share a slot.
+    None/empty string for all three is the anonymous no-bible case and
+    produces the same id it always has.
     """
     normalized = "\n\n".join(normalize_text(t) for t in panel_texts)
-    key = f"comics::{source_language}::{target_language}::{CACHE_VERSION}::{normalized}"
+    # Build the user-scoping prefix only when at least one field is set,
+    # so the anonymous case (no user, no series, no note) is indistinguishable
+    # from the previous behavior — legacy ids remain valid.
+    scope_parts = []
+    if user_id:
+        scope_parts.append(f"uid={user_id}")
+    if series_name and series_name.strip():
+        scope_parts.append(f"series={series_name.strip().lower()}")
+    if context_note and context_note.strip():
+        scope_parts.append(f"note={normalize_text(context_note)}")
+    scope = ("::" + "::".join(scope_parts)) if scope_parts else ""
+    key = f"comics::{source_language}::{target_language}::{CACHE_VERSION}{scope}::{normalized}"
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 

@@ -1149,6 +1149,9 @@ def comics_adapt_start(request: ComicsAdaptRequest, http_request: Request) -> di
         [p.text for p in non_empty_panels],
         target_language=request.target_language,
         source_language=request.source_language,
+        user_id=user_id,
+        series_name=request.series_name,
+        context_note=request.context_note,
     )
     cached = cache.get(result_id)
     if cached is not None:
@@ -1397,6 +1400,9 @@ def _comics_adapt_or_serve_cached(
         [p.text for p in non_empty_panels],
         target_language=request.target_language,
         source_language=request.source_language,
+        user_id=user_id,
+        series_name=request.series_name,
+        context_note=request.context_note,
     )
     cached = cache.get(result_id)
     if cached is not None:

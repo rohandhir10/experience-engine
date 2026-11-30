@@ -40,9 +40,13 @@ function fileToChapterName(file: File): string {
   return file.name.replace(/\.(zip|pdf)$/i, "");
 }
 
-function createPanel(file: File): ComicPanel {
+function createPanel(file: File, index: number): ComicPanel {
+  // Use a stable index suffix to guarantee uniqueness even when two files
+  // share the same name, size, and lastModified (e.g. re-zipped placeholder
+  // images or tools that reset timestamps to 0 — a real edge case that
+  // produces duplicate IDs under the name+size+lastModified formula).
   return {
-    id: `${file.name}-${file.size}-${file.lastModified}`,
+    id: `${file.name}-${index}`,
     fileName: file.name,
     file,
     // No preview URL — bulk mode never renders panel thumbnails, and
@@ -176,10 +180,11 @@ export default function BulkComicsPage() {
     }
   }
 
-  async function redrawOnePanel(chapterId: string, panelId: string): Promise<void> {
+  // Returns true if the panel was redrawn, false if it was skipped or failed.
+  async function redrawOnePanel(chapterId: string, panelId: string): Promise<boolean> {
     const panels = panelsRef.current.get(chapterId) ?? [];
     const panel = panels.find((p) => p.id === panelId);
-    if (!panel?.ocrRegions?.length) return;
+    if (!panel?.ocrRegions?.length) return false;
 
     const regions = panel.ocrRegions
       .map((region, i) => ({
@@ -189,7 +194,7 @@ export default function BulkComicsPage() {
       }))
       .filter((r) => r.adaptedText && !UNSAFE_REDRAW_KINDS.has(r.kind ?? ""));
 
-    if (!regions.length) return;
+    if (!regions.length) return false;
 
     try {
       const { dataUrl, id: redrawResultId } = await redrawPanel(panel.file, regions);
@@ -201,9 +206,12 @@ export default function BulkComicsPage() {
             : p
         )
       );
+      return true;
     } catch {
-      // Panel without a redraw result falls back to the original image in
-      // the ZIP — a failed redraw on one panel should not abort the chapter.
+      // Panel falls back to original image in ZIP — a single redraw error
+      // should not abort the whole chapter.  Callers count these failures
+      // so the user knows the ZIP contains originals for those slots.
+      return false;
     }
   }
 
@@ -211,12 +219,20 @@ export default function BulkComicsPage() {
     const panels = panelsRef.current.get(chapterId) ?? [];
     const zip = new JSZip();
 
-    for (const panel of panels) {
+    // Use index-padded names rather than panel.fileName to guard against
+    // the basename-collision bug: zipToImageFiles flattens folder structure
+    // to basenames, so two folders each containing "001.png" would produce
+    // duplicate JSZip keys and silently drop one panel (finding 1.3).
+    for (let i = 0; i < panels.length; i++) {
+      const panel = panels[i];
+      const ext = panel.fileName.match(/\.(jpe?g|png|webp)$/i)?.[0] ?? ".png";
+      const entryName = `${String(i + 1).padStart(3, "0")}${ext}`;
+
       if (panel.redrawResultUrl) {
         const base64 = panel.redrawResultUrl.split(",")[1];
-        zip.file(panel.fileName, base64, { base64: true });
+        zip.file(entryName, base64, { base64: true });
       } else {
-        zip.file(panel.fileName, panel.file);
+        zip.file(entryName, panel.file);
       }
     }
 
@@ -245,7 +261,7 @@ export default function BulkComicsPage() {
       return;
     }
 
-    const panels = files.map(createPanel);
+    const panels = files.map((file, i) => createPanel(file, i));
     panelsRef.current.set(chapterId, panels);
 
     // --- OCR ---
@@ -339,8 +355,10 @@ export default function BulkComicsPage() {
     });
 
     let redrawDone = 0;
+    let redrawFailed = 0;
     await runWithConcurrency(panelsWithBubbles, REDRAW_CONCURRENCY, async (panel) => {
-      await redrawOnePanel(chapterId, panel.id);
+      const succeeded = await redrawOnePanel(chapterId, panel.id);
+      if (!succeeded) redrawFailed++;
       redrawDone++;
       patchChapter(chapterId, {
         redrawProgress: { done: redrawDone, total: panelsWithBubbles.length },
@@ -349,7 +367,12 @@ export default function BulkComicsPage() {
 
     // --- ZIP ---
     const downloadUrl = await buildOutputZip(chapterId, chapterName);
-    patchChapter(chapterId, { status: "done", downloadUrl });
+    // Clean up panel data for this chapter — files and large ComicPanel
+    // objects accumulate in memory otherwise (finding 2.5).
+    panelsRef.current.delete(chapterId);
+    pendingFilesRef.current.delete(chapterId);
+
+    patchChapter(chapterId, { status: "done", downloadUrl, redrawFailedCount: redrawFailed });
   }
 
   async function processAll() {
