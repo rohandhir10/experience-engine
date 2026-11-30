@@ -511,6 +511,15 @@ export default function ComicsPage() {
                 <div className="mt-5">
                   <PanelUploader onFilesSelected={addFiles} />
                 </div>
+                <p className="mt-3 text-[12px] text-ink/55 dark:text-ink-dark/55">
+                  Processing a whole volume?{" "}
+                  <Link
+                    href="/comics/bulk"
+                    className="underline decoration-ink/15 underline-offset-4 hover:text-ink/72 dark:decoration-ink-dark/15"
+                  >
+                    Bulk chapter upload →
+                  </Link>
+                </p>
               </div>
 
               {/* A visual storyboard, not five identical text rows in a
