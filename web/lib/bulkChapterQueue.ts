@@ -14,6 +14,10 @@ export type BulkChapterMeta = {
   ocrProgress: { done: number; total: number };
   adaptProgress: { done: number; total: number; message: string } | null;
   redrawProgress: { done: number; total: number };
+  // How many panels could not be redrawn (service error, all-SFX, etc.)
+  // — set when status reaches "done" so the user knows the ZIP contains
+  // originals in those slots rather than redrawn panels.
+  redrawFailedCount: number;
   error: string | null;
   downloadUrl: string | null;
 };
@@ -27,6 +31,7 @@ export function makeChapterMeta(id: string, name: string, totalPanels: number): 
     ocrProgress: { done: 0, total: totalPanels },
     adaptProgress: null,
     redrawProgress: { done: 0, total: totalPanels },
+    redrawFailedCount: 0,
     error: null,
     downloadUrl: null,
   };
@@ -44,8 +49,14 @@ export function chapterStatusLabel(meta: BulkChapterMeta): string {
         : "Adapting chapter…";
     case "redrawing":
       return `Redrawing… (${meta.redrawProgress.done}/${meta.redrawProgress.total})`;
-    case "done":
+    case "done": {
+      if (meta.redrawFailedCount > 0) {
+        const attempted = meta.redrawProgress.total;
+        const succeeded = attempted - meta.redrawFailedCount;
+        return `Done (${succeeded}/${attempted} panels redrawn)`;
+      }
       return "Done";
+    }
     case "error":
       return meta.error ?? "Failed";
   }

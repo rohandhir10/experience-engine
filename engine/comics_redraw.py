@@ -601,11 +601,14 @@ def _merge_overlapping_regions(regions: list[dict]) -> list[dict]:
         for i in range(len(merged)):
             for j in range(i + 1, len(merged)):
                 if _rects_overlap(merged[i]["bbox"], merged[j]["bbox"]):
+                    # Use .get() so internal callers that omit adapted_text
+                    # (tests, CLI tools) produce a clear "" instead of a
+                    # bare KeyError with no field name in the message.
                     merged[i] = {
                         **merged[i],
                         "bbox": _union_bbox(merged[i]["bbox"], merged[j]["bbox"]),
                         "adapted_text": (
-                            f"{merged[i]['adapted_text']} {merged[j]['adapted_text']}"
+                            f"{merged[i].get('adapted_text', '')} {merged[j].get('adapted_text', '')}"
                         ).strip(),
                     }
                     del merged[j]

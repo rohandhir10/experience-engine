@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import JSZip from "jszip";
@@ -40,9 +40,13 @@ function fileToChapterName(file: File): string {
   return file.name.replace(/\.(zip|pdf)$/i, "");
 }
 
-function createPanel(file: File): ComicPanel {
+function createPanel(file: File, index: number): ComicPanel {
+  // Use a stable index suffix to guarantee uniqueness even when two files
+  // share the same name, size, and lastModified (e.g. re-zipped placeholder
+  // images or tools that reset timestamps to 0 — a real edge case that
+  // produces duplicate IDs under the name+size+lastModified formula).
   return {
-    id: `${file.name}-${file.size}-${file.lastModified}`,
+    id: `${file.name}-${index}`,
     fileName: file.name,
     file,
     // No preview URL — bulk mode never renders panel thumbnails, and
@@ -79,6 +83,18 @@ export default function BulkComicsPage() {
   // the bulk page never renders individual panels (only counts).
   const panelsRef = useRef<Map<string, ComicPanel[]>>(new Map());
 
+  // Blob URLs created by buildOutputZip — revoked on unmount to avoid a
+  // persistent memory leak: each URL holds a Blob in browser memory and is
+  // never freed otherwise (there's no browser event for "user finished
+  // downloading", so we can't revoke earlier without breaking the link).
+  const blobUrlsRef = useRef<string[]>([]);
+  useEffect(
+    () => () => {
+      for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
+    },
+    []
+  );
+
   const [sourceLanguage, setSourceLanguage] = useState("English");
   const [sourceLanguageTouched, setSourceLanguageTouched] = useState(false);
   const [targetLanguage, setTargetLanguage] = useState("English");
@@ -92,7 +108,16 @@ export default function BulkComicsPage() {
     setChapters((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   }
 
+  function removeChapter(id: string) {
+    setChapters((prev) => prev.filter((c) => c.id !== id));
+    panelsRef.current.delete(id);
+    pendingFilesRef.current.delete(id);
+  }
+
   async function addChapterFiles(files: FileList | File[]) {
+    // Clear previous conversion errors — stale errors from an earlier batch
+    // should not persist while the user adds a fresh set of files.
+    setConversionErrors([]);
     const errors: string[] = [];
     const newMetas: BulkChapterMeta[] = [];
 
@@ -163,8 +188,13 @@ export default function BulkComicsPage() {
         (panelsRef.current.get(chapterId) ?? []).map((p) => (p.id === panelId ? updated : p))
       );
     } catch (err) {
+      // Use the `panel` captured at function entry as the base — avoids a
+      // potentially-failing .find()! re-read on a ref that may have shifted
+      // while the concurrent batch was running other panels.
+      const latestPanel =
+        (panelsRef.current.get(chapterId) ?? []).find((p) => p.id === panelId) ?? panel;
       const errPanel: ComicPanel = {
-        ...(panelsRef.current.get(chapterId) ?? []).find((p) => p.id === panelId)!,
+        ...latestPanel,
         ocrStatus: "error",
         ocrMessage:
           err instanceof OcrRequestError ? err.message : "OCR failed for this panel.",
@@ -176,10 +206,11 @@ export default function BulkComicsPage() {
     }
   }
 
-  async function redrawOnePanel(chapterId: string, panelId: string): Promise<void> {
+  // Returns true if the panel was redrawn, false if it was skipped or failed.
+  async function redrawOnePanel(chapterId: string, panelId: string): Promise<boolean> {
     const panels = panelsRef.current.get(chapterId) ?? [];
     const panel = panels.find((p) => p.id === panelId);
-    if (!panel?.ocrRegions?.length) return;
+    if (!panel?.ocrRegions?.length) return false;
 
     const regions = panel.ocrRegions
       .map((region, i) => ({
@@ -189,7 +220,7 @@ export default function BulkComicsPage() {
       }))
       .filter((r) => r.adaptedText && !UNSAFE_REDRAW_KINDS.has(r.kind ?? ""));
 
-    if (!regions.length) return;
+    if (!regions.length) return false;
 
     try {
       const { dataUrl, id: redrawResultId } = await redrawPanel(panel.file, regions);
@@ -201,9 +232,12 @@ export default function BulkComicsPage() {
             : p
         )
       );
+      return true;
     } catch {
-      // Panel without a redraw result falls back to the original image in
-      // the ZIP — a failed redraw on one panel should not abort the chapter.
+      // Panel falls back to original image in ZIP — a single redraw error
+      // should not abort the whole chapter.  Callers count these failures
+      // so the user knows the ZIP contains originals for those slots.
+      return false;
     }
   }
 
@@ -211,12 +245,20 @@ export default function BulkComicsPage() {
     const panels = panelsRef.current.get(chapterId) ?? [];
     const zip = new JSZip();
 
-    for (const panel of panels) {
+    // Use index-padded names rather than panel.fileName to guard against
+    // the basename-collision bug: zipToImageFiles flattens folder structure
+    // to basenames, so two folders each containing "001.png" would produce
+    // duplicate JSZip keys and silently drop one panel (finding 1.3).
+    for (let i = 0; i < panels.length; i++) {
+      const panel = panels[i];
+      const ext = panel.fileName.match(/\.(jpe?g|png|webp)$/i)?.[0] ?? ".png";
+      const entryName = `${String(i + 1).padStart(3, "0")}${ext}`;
+
       if (panel.redrawResultUrl) {
         const base64 = panel.redrawResultUrl.split(",")[1];
-        zip.file(panel.fileName, base64, { base64: true });
+        zip.file(entryName, base64, { base64: true });
       } else {
-        zip.file(panel.fileName, panel.file);
+        zip.file(entryName, panel.file);
       }
     }
 
@@ -225,7 +267,9 @@ export default function BulkComicsPage() {
       compression: "DEFLATE",
       compressionOptions: { level: 1 },
     });
-    return URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    blobUrlsRef.current.push(url);
+    return url;
   }
 
   async function processOneChapter(
@@ -245,7 +289,7 @@ export default function BulkComicsPage() {
       return;
     }
 
-    const panels = files.map(createPanel);
+    const panels = files.map((file, i) => createPanel(file, i));
     panelsRef.current.set(chapterId, panels);
 
     // --- OCR ---
@@ -274,6 +318,8 @@ export default function BulkComicsPage() {
     // (pure art chapter, wrong language detection) would just spin.
     const bubbles = currentPanels.flatMap(panelToChapterBubbles);
     if (!bubbles.length) {
+      // OCR built the panels array but the pipeline stops here — clean it up.
+      panelsRef.current.delete(chapterId);
       patchChapter(chapterId, {
         status: "error",
         error: "No dialogue found in this chapter after OCR.",
@@ -320,6 +366,8 @@ export default function BulkComicsPage() {
     } catch (err) {
       const msg =
         err instanceof AdaptRequestError ? err.message : "Adapting this chapter failed.";
+      // Adaptation failed — OCR panels are no longer needed; clean them up.
+      panelsRef.current.delete(chapterId);
       patchChapter(chapterId, { status: "error", error: msg });
       return;
     }
@@ -339,8 +387,10 @@ export default function BulkComicsPage() {
     });
 
     let redrawDone = 0;
+    let redrawFailed = 0;
     await runWithConcurrency(panelsWithBubbles, REDRAW_CONCURRENCY, async (panel) => {
-      await redrawOnePanel(chapterId, panel.id);
+      const succeeded = await redrawOnePanel(chapterId, panel.id);
+      if (!succeeded) redrawFailed++;
       redrawDone++;
       patchChapter(chapterId, {
         redrawProgress: { done: redrawDone, total: panelsWithBubbles.length },
@@ -349,7 +399,12 @@ export default function BulkComicsPage() {
 
     // --- ZIP ---
     const downloadUrl = await buildOutputZip(chapterId, chapterName);
-    patchChapter(chapterId, { status: "done", downloadUrl });
+    // Clean up panel data for this chapter — files and large ComicPanel
+    // objects accumulate in memory otherwise (finding 2.5).
+    panelsRef.current.delete(chapterId);
+    pendingFilesRef.current.delete(chapterId);
+
+    patchChapter(chapterId, { status: "done", downloadUrl, redrawFailedCount: redrawFailed });
   }
 
   async function processAll() {
@@ -520,7 +575,17 @@ export default function BulkComicsPage() {
           {chapters.length > 0 && (
             <div className="mt-6 space-y-2">
               {chapters.map((chapter) => (
-                <ChapterRow key={chapter.id} meta={chapter} />
+                <ChapterRow
+                  key={chapter.id}
+                  meta={chapter}
+                  onRemove={
+                    chapter.status === "pending" ||
+                    chapter.status === "error" ||
+                    chapter.status === "done"
+                      ? () => removeChapter(chapter.id)
+                      : undefined
+                  }
+                />
               ))}
             </div>
           )}
@@ -564,7 +629,7 @@ export default function BulkComicsPage() {
   );
 }
 
-function ChapterRow({ meta }: { meta: BulkChapterMeta }) {
+function ChapterRow({ meta, onRemove }: { meta: BulkChapterMeta; onRemove?: () => void }) {
   const progress = chapterProgress(meta);
   const label = chapterStatusLabel(meta);
 
@@ -585,17 +650,43 @@ function ChapterRow({ meta }: { meta: BulkChapterMeta }) {
           <p className={`mt-0.5 text-[12px] ${statusColor}`}>{label}</p>
         </div>
 
-        {meta.status === "done" && meta.downloadUrl ? (
-          <a
-            href={meta.downloadUrl}
-            download={`${meta.name}-castia.zip`}
-            className="shrink-0 rounded-full bg-accent px-4 py-1.5 text-[12px] font-medium text-white transition hover:brightness-110"
-          >
-            Download ZIP
-          </a>
-        ) : meta.status === "error" ? (
-          <span className="shrink-0 text-[12px] text-red-500/80">Failed</span>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-2">
+          {meta.status === "done" && meta.downloadUrl ? (
+            <a
+              href={meta.downloadUrl}
+              download={`${meta.name}-castia.zip`}
+              className="rounded-full bg-accent px-4 py-1.5 text-[12px] font-medium text-white transition hover:brightness-110"
+            >
+              Download ZIP
+            </a>
+          ) : meta.status === "error" ? (
+            <span className="text-[12px] text-red-500/80">Failed</span>
+          ) : null}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              aria-label="Remove chapter"
+              className="rounded-full p-1 text-ink/40 transition hover:bg-black/[0.05] hover:text-ink/70 dark:text-ink-dark/40 dark:hover:bg-white/[0.06] dark:hover:text-ink-dark/70"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2 2L12 12M12 2L2 12"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
 
       {(meta.status === "ocr" ||
