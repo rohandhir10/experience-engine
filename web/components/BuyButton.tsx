@@ -25,10 +25,11 @@ export function BuyButton({
   const { data: session, status } = useSession();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const billingLive = !!(priceId && isPaddleConfigured());
 
   async function handleClick() {
     setError(null);
-    if (!priceId || !isPaddleConfigured()) {
+    if (!billingLive) {
       setError("Checkout isn't live yet - this price hasn't been set up.");
       return;
     }
@@ -55,10 +56,11 @@ export function BuyButton({
       <button
         type="button"
         onClick={handleClick}
-        disabled={loading}
+        disabled={!billingLive || loading}
+        title={!billingLive ? "Checkout isn't live yet" : undefined}
         className={
           className ??
-          "rounded-full bg-ink px-5 py-2 text-[13px] font-medium text-paper transition active:scale-[0.97] disabled:opacity-50 dark:bg-ink-dark dark:text-paper-dark"
+          `rounded-full bg-ink px-5 py-2 text-[13px] font-medium text-paper transition active:scale-[0.97] disabled:opacity-40 dark:bg-ink-dark dark:text-paper-dark${!billingLive ? " cursor-not-allowed" : ""}`
         }
       >
         {loading ? "Opening checkout…" : label}

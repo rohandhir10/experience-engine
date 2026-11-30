@@ -97,6 +97,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-fade-up {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
   .animate-drift-a,
   .animate-drift-b,
   .animate-travel-dot {

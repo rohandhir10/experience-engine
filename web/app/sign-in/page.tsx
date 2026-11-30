@@ -97,7 +97,7 @@ export default async function SignInPage(
             </h1>
             <p className="mt-3 text-[14px] leading-relaxed text-ink/68 dark:text-ink-dark/68">
               You don't need an account to use CASTIA — sign in to keep a
-              history of every song you adapt, on any device.
+              history of every adaptation, across any device.
             </p>
 
             {errorMessage && (
