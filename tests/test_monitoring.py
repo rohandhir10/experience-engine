@@ -228,12 +228,23 @@ def _capture_payload(monkeypatch, fn) -> str:
     import json
 
     import sentry_sdk
+    from sentry_sdk.transport import Transport
 
     sent: list = []
+
+    class RecordingTransport(Transport):
+        def capture_envelope(self, envelope) -> None:
+            for item in envelope.items:
+                if item.type == "event":
+                    try:
+                        sent.append(json.loads(item.get_bytes()))
+                    except Exception:
+                        pass
+
     real_init = sentry_sdk.init
     monkeypatch.setattr(
         sentry_sdk, "init",
-        lambda **kw: real_init(**{**kw, "transport": lambda event: sent.append(event)}),
+        lambda **kw: real_init(**{**kw, "transport": RecordingTransport()}),
     )
     monkeypatch.setenv("CASTIA_SENTRY_DSN", "https://public@o0.ingest.sentry.io/0")
     monkeypatch.setattr(monitoring, "_initialized", False)
