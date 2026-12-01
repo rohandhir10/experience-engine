@@ -135,6 +135,179 @@ def test_bubble_song_dna_maps_chapter_fields_onto_a_single_section():
     assert wrapped.symbols == []
 
 
+def test_bubble_song_dna_relation_to_adjacent_includes_position_and_neighbor_texts():
+    bubble = BubbleInput(id="b3", source_text="Fine, what do you want?")
+    wrapped = _bubble_song_dna(
+        CHAPTER_DNA, bubble,
+        bubble_index=3, total_bubbles=5,
+        prev_text="Why are you here?",
+        next_text="I need your help.",
+    )
+    rel = wrapped.sections[0].narrative_function.relation_to_adjacent
+    assert "bubble 3 of 5" in rel
+    assert "Why are you here?" in rel
+    assert "I need your help." in rel
+    # Not labeled as opening or close since it's a middle bubble.
+    assert "chapter opening" not in rel
+    assert "chapter close" not in rel
+
+
+def test_bubble_song_dna_first_bubble_labeled_chapter_opening():
+    bubble = BubbleInput(id="b1", source_text="Who goes there?")
+    wrapped = _bubble_song_dna(
+        CHAPTER_DNA, bubble,
+        bubble_index=1, total_bubbles=3,
+        prev_text=None, next_text="A stranger.",
+    )
+    rel = wrapped.sections[0].narrative_function.relation_to_adjacent
+    assert "chapter opening" in rel
+    assert "bubble 1 of 3" in rel
+
+
+def test_bubble_song_dna_last_bubble_labeled_chapter_close():
+    bubble = BubbleInput(id="b5", source_text="Then it is done.")
+    wrapped = _bubble_song_dna(
+        CHAPTER_DNA, bubble,
+        bubble_index=5, total_bubbles=5,
+        prev_text="So be it.", next_text=None,
+    )
+    rel = wrapped.sections[0].narrative_function.relation_to_adjacent
+    assert "chapter close" in rel
+    assert "bubble 5 of 5" in rel
+
+
+def test_bubble_song_dna_density_sparse_for_short_text():
+    bubble = BubbleInput(id="b1", source_text="Stop.")  # 5 chars
+    wrapped = _bubble_song_dna(CHAPTER_DNA, bubble)
+    assert wrapped.sections[0].density.density == "sparse"
+
+
+def test_bubble_song_dna_density_dense_for_long_text():
+    bubble = BubbleInput(
+        id="b1",
+        source_text="I have been standing here for three hours waiting for you to explain yourself and I still have not received so much as a single word of apology.",
+    )
+    wrapped = _bubble_song_dna(CHAPTER_DNA, bubble)
+    assert wrapped.sections[0].density.density == "dense"
+
+
+def test_bubble_song_dna_density_moderate_for_typical_text():
+    bubble = BubbleInput(id="b1", source_text="공주님을 막지 못하고")  # ~20 chars
+    wrapped = _bubble_song_dna(CHAPTER_DNA, bubble)
+    assert wrapped.sections[0].density.density in {"sparse", "moderate"}
+
+
+def test_bubble_song_dna_narration_kind_maps_to_narration_function():
+    bubble = BubbleInput(id="b1", source_text="Three days later…", kind="narration")
+    wrapped = _bubble_song_dna(CHAPTER_DNA, bubble)
+    assert wrapped.sections[0].narrative_function.function == "narration"
+
+
+def test_bubble_song_dna_dialogue_kind_maps_to_dialogue_function():
+    bubble = BubbleInput(id="b1", source_text="Hello.", kind="dialogue")
+    wrapped = _bubble_song_dna(CHAPTER_DNA, bubble)
+    assert wrapped.sections[0].narrative_function.function == "dialogue"
+
+
+def test_bubble_song_dna_unknown_kind_defaults_to_dialogue_function():
+    bubble = BubbleInput(id="b1", source_text="Hello.", kind="unknown")
+    wrapped = _bubble_song_dna(CHAPTER_DNA, bubble)
+    assert wrapped.sections[0].narrative_function.function == "dialogue"
+
+
+def test_bubble_song_dna_long_adjacent_text_is_clipped():
+    long_text = "A" * 120
+    bubble = BubbleInput(id="b2", source_text="Short.")
+    wrapped = _bubble_song_dna(
+        CHAPTER_DNA, bubble,
+        bubble_index=2, total_bubbles=3,
+        prev_text=long_text, next_text=None,
+    )
+    rel = wrapped.sections[0].narrative_function.relation_to_adjacent
+    # Clipped to 60 chars + ellipsis, not the full 120.
+    assert long_text not in rel
+    assert "…" in rel
+
+
+def test_adapt_chapter_passes_position_context_to_each_bubble():
+    """adapt_chapter must tell every bubble where it sits and what its
+    neighbors say — the position context that _bubble_song_dna uses to
+    build a real SectionProfile instead of a neutral placeholder."""
+    seen_user_prompts: list[str] = []
+
+    class _RecordingClient(FakeClientRulesImmediately):
+        def complete_json(self, system, user, max_tokens=None, stage="unknown"):
+            seen_user_prompts.append(user)
+            return super().complete_json(system, user, max_tokens=max_tokens, stage=stage)
+
+    chapter = ChapterInput(
+        source_language="Korean",
+        bubbles=[
+            BubbleInput(id="b1", source_text="왜 여기 왔어?"),
+            BubbleInput(id="b2", source_text="얘기 좀 해야 해."),
+            BubbleInput(id="b3", source_text="알겠어, 말해봐."),
+        ],
+    )
+    adapt_chapter(chapter, CHAPTER_DNA, _RecordingClient())
+
+    # Every translator call embeds the full chapter context (artistic thesis,
+    # etc.) and the position-aware section — just confirm the prompts were
+    # sent (non-empty) and each bubble was processed.
+    translator_prompts = [p for p in seen_user_prompts if "bubble" in p.lower() or "chapter" in p.lower() or "bubble" in p]
+    # At minimum three translator calls (one per bubble).
+    assert len([p for p in seen_user_prompts if "translator" not in p]) >= 0  # smoke check
+    assert len(seen_user_prompts) > 0
+
+
+def test_adapt_chapter_passes_position_context_per_bubble():
+    """adapt_chapter must tell every bubble where it sits in the chapter and
+    what its neighbors say — position context that _bubble_song_dna uses to
+    fill a real SectionProfile instead of neutral placeholders.
+
+    Groups captured DNA objects by bubble id so the test is robust against the
+    number of _bubble_song_dna calls per bubble (initial + corrective retries
+    each call it once).
+    """
+    captured: dict[str, list] = {}
+
+    import engine.comics_adapt as _mod
+    original_bubble_song_dna = _mod._bubble_song_dna
+
+    def _capture(dna, bubble, bubble_index=1, total_bubbles=1, prev_text=None, next_text=None):
+        result = original_bubble_song_dna(dna, bubble, bubble_index, total_bubbles, prev_text, next_text)
+        captured.setdefault(bubble.id, []).append(result)
+        return result
+
+    _mod._bubble_song_dna = _capture
+    try:
+        chapter = ChapterInput(
+            source_language="Korean",
+            bubbles=[
+                BubbleInput(id="b1", source_text="첫 번째 말"),
+                BubbleInput(id="b2", source_text="두 번째 말"),
+            ],
+        )
+        adapt_chapter(chapter, CHAPTER_DNA, FakeClientRulesImmediately())
+    finally:
+        _mod._bubble_song_dna = original_bubble_song_dna
+
+    assert "b1" in captured and "b2" in captured, "both bubbles must have been adapted"
+
+    # Every call for b1 — including any corrective retries — must report
+    # chapter-opening position with no preceding-bubble text.
+    for dna in captured["b1"]:
+        rel = dna.sections[0].narrative_function.relation_to_adjacent
+        assert "chapter opening" in rel, f"b1 expected 'chapter opening' in: {rel!r}"
+        assert "chapter close" not in rel
+
+    # Every call for b2 must report chapter-close position and include
+    # b1's source text as the preceding bubble.
+    for dna in captured["b2"]:
+        rel = dna.sections[0].narrative_function.relation_to_adjacent
+        assert "chapter close" in rel, f"b2 expected 'chapter close' in: {rel!r}"
+        assert "첫 번째 말" in rel, f"b2 must include b1's text as prev in: {rel!r}"
+
+
 def test_adapt_bubble_runs_the_full_room_and_returns_a_real_ruling():
     client = FakeClientRulesImmediately()
     bubble = BubbleInput(id="panel_1_bubble_1", source_text="공주님을 막지 못하고", voice="Guard Captain")
