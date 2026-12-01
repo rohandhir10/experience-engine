@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useMemo } from "react";
+import { ScrollCharacter } from "./ScrollCharacter";
 
 // Omniscient Reader's Viewpoint (전지적 독자 시점) — opening line.
 // 마지막 독자 means "the final reader, the one who reached the end" —
@@ -466,6 +467,17 @@ export function WritersRoomScroll() {
               </div>
             </div>
           )}
+        </div>
+
+        {/* ── Reader character — appears after original is fully visible ── */}
+        <div
+          className="pointer-events-none absolute bottom-20 right-6 transition-all duration-1000"
+          style={{
+            opacity: mapRange(p, 0.20, 0.38),
+            transform: `translateY(${lerp(20, 0, mapRange(p, 0.20, 0.38))}px)`,
+          }}
+        >
+          <ScrollCharacter />
         </div>
 
         {/* ── Progress dots ─────────────────────────────────────────────── */}

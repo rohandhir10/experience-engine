@@ -166,26 +166,62 @@ export default function Home() {
           continuing={lastMedium === "music"}
         >
           <div className="flex h-full flex-col justify-center gap-3 rounded-lg border border-black/[0.10] bg-black/[0.015] p-5 dark:border-white/10 dark:bg-white/[0.03]">
-            {/* Hovering crossfades the literal reading into the adapted
-                line - a real, small demonstration of the mechanism
-                itself, not decoration for its own sake. */}
-            <div className="flex items-center gap-2 rounded-lg border border-black/[0.10] bg-black/[0.015] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 fill-ink/30 dark:fill-white/30">
-                <path d="M9 18V5l12-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zm12-2a3 3 0 11-6 0 3 3 0 016 0z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            {/* Singer character + lyric hover */}
+            <div className="flex items-start gap-3">
+              {/* Minimal singer figure: microphone + musical notes */}
+              <svg viewBox="0 0 36 52" width="36" height="52" fill="none" aria-hidden className="shrink-0 mt-0.5 opacity-55 dark:opacity-45">
+                {/* Head */}
+                <ellipse cx="18" cy="8" rx="6.5" ry="7" stroke="currentColor" strokeWidth="1.3"/>
+                {/* Hair */}
+                <path d="M11.5 7 Q12 2 18 1 Q24 2 24.5 7" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.1"/>
+                {/* Eyes */}
+                <circle cx="15.5" cy="8" r="1.1" fill="currentColor" fillOpacity="0.7"/>
+                <circle cx="20.5" cy="8" r="1.1" fill="currentColor" fillOpacity="0.7"/>
+                {/* Mouth open — singing */}
+                <path d="M15.5 12.5 Q18 15 20.5 12.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/>
+                {/* Neck */}
+                <rect x="16" y="15" width="4" height="4" rx="1.5" stroke="currentColor" strokeWidth="1" fillOpacity="0"/>
+                {/* Body */}
+                <path d="M11 20 Q18 24 25 20 Q28 30 27 40" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                <path d="M11 20 Q8 30 9 40" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                {/* Arms: left holds mic, right raised */}
+                <path d="M11 23 Q6 28 5 34" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                {/* Microphone */}
+                <rect x="2.5" y="33" width="5" height="8" rx="2.5" stroke="currentColor" strokeWidth="1.2" fillOpacity="0"/>
+                <circle cx="5" cy="33" r="2.5" stroke="currentColor" strokeWidth="1.2" fillOpacity="0.1" fill="currentColor"/>
+                {/* Right arm raised */}
+                <path d="M25 23 Q29 19 31 15" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                {/* Musical notes floating up */}
+                <text x="28" y="14" fontSize="7" fill="currentColor" fillOpacity="0.45" fontFamily="serif">♪</text>
+                <text x="22" y="10" fontSize="5.5" fill="currentColor" fillOpacity="0.3" fontFamily="serif">♩</text>
+                <text x="32" y="22" fontSize="6" fill="currentColor" fillOpacity="0.25" fontFamily="serif">♫</text>
+                {/* Legs */}
+                <path d="M13 40 Q12 46 11 50" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                <path d="M23 40 Q24 46 25 50" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
               </svg>
-              <span className="relative flex-1 overflow-hidden">
-                <span className="block truncate text-[11px] text-ink/75 transition-opacity duration-300 group-hover:opacity-0 dark:text-white/68">
-                  Tera hone laga hoon…
-                </span>
-                <span className="absolute inset-0 block truncate text-[11px] text-accent opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                  Slowly, I'm becoming yours
-                </span>
-              </span>
+              <div className="flex-1 flex flex-col gap-2.5">
+                {/* Hovering crossfades the literal reading into the adapted
+                    line - a real, small demonstration of the mechanism
+                    itself, not decoration for its own sake. */}
+                <div className="flex items-center gap-2 rounded-lg border border-black/[0.10] bg-black/[0.015] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 fill-ink/30 dark:fill-white/30">
+                    <path d="M9 18V5l12-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zm12-2a3 3 0 11-6 0 3 3 0 016 0z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                  </svg>
+                  <span className="relative flex-1 overflow-hidden">
+                    <span className="block truncate text-[11px] text-ink/75 transition-opacity duration-300 group-hover:opacity-0 dark:text-white/68">
+                      Tera hone laga hoon…
+                    </span>
+                    <span className="absolute inset-0 block truncate text-[11px] text-accent opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                      Slowly, I&apos;m becoming yours
+                    </span>
+                  </span>
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-ink/65 dark:text-white/58">
+                  Paste a lyric or import a YouTube link — see the literal
+                  reading, the adapted line, and why it changed, side by side.
+                </p>
+              </div>
             </div>
-            <p className="text-[12px] leading-relaxed text-ink/68 dark:text-white/62">
-              Paste a lyric or import a YouTube link — see the literal
-              reading, the adapted line, and why it changed, side by side.
-            </p>
           </div>
         </MediumTile>
 
@@ -196,23 +232,62 @@ export default function Home() {
           continuing={lastMedium === "webtoons"}
         >
           <div className="flex h-full flex-col justify-center gap-3 rounded-lg border border-black/[0.10] bg-black/[0.015] p-5 dark:border-white/10 dark:bg-white/[0.03]">
-            <div className="flex items-center gap-2 rounded-lg border border-black/[0.10] bg-black/[0.015] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 fill-ink/30 dark:fill-white/30">
-                <path d="M4 4h16v12H7l-3 3V4z" />
+            {/* Manga panel character + dialogue hover */}
+            <div className="flex items-start gap-3">
+              {/* Panel-frame character: chibi face peeking from a panel border */}
+              <svg viewBox="0 0 44 56" width="44" height="56" fill="none" aria-hidden className="shrink-0 opacity-55 dark:opacity-45">
+                {/* Panel border */}
+                <rect x="1" y="1" width="42" height="54" rx="2.5" stroke="currentColor" strokeWidth="1.4" strokeOpacity="0.5" fill="currentColor" fillOpacity="0.03"/>
+                {/* Inner panel lines (manga speed lines suggestion) */}
+                <line x1="1" y1="32" x2="43" y2="32" stroke="currentColor" strokeWidth="0.7" strokeOpacity="0.18"/>
+                {/* Character head — large, centered in upper half */}
+                {/* Hair */}
+                <path d="M13 20 Q14 11 22 9 Q30 11 31 20" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.2"/>
+                {/* Hair asymmetric side piece */}
+                <path d="M13 20 Q11 24 12 30" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+                {/* Head */}
+                <ellipse cx="22" cy="22" rx="10" ry="11" fill="currentColor" fillOpacity="0.06" stroke="currentColor" strokeWidth="1.3"/>
+                {/* Eyes — large manga oval */}
+                <ellipse cx="17.5" cy="21" rx="2.8" ry="3.2" stroke="currentColor" strokeWidth="1.2" fill="currentColor" fillOpacity="0.06"/>
+                <ellipse cx="17.5" cy="20" rx="1.5" ry="1.7" fill="currentColor" fillOpacity="0.75"/>
+                <circle cx="17" cy="19.3" r="0.65" fill="currentColor" fillOpacity="0.95"/>
+                <ellipse cx="26.5" cy="21" rx="2.8" ry="3.2" stroke="currentColor" strokeWidth="1.2" fill="currentColor" fillOpacity="0.06"/>
+                <ellipse cx="26.5" cy="20" rx="1.5" ry="1.7" fill="currentColor" fillOpacity="0.75"/>
+                <circle cx="26" cy="19.3" r="0.65" fill="currentColor" fillOpacity="0.95"/>
+                {/* Eyebrows */}
+                <path d="M15 16.5 Q17.5 15 20 16" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeOpacity="0.65"/>
+                <path d="M24 16 Q26.5 15 29 16.5" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeOpacity="0.65"/>
+                {/* Mouth — slight shock/expression */}
+                <ellipse cx="22" cy="29" rx="2.5" ry="1.8" stroke="currentColor" strokeWidth="1.1" fill="currentColor" fillOpacity="0.08"/>
+                {/* Shoulders peeking from panel bottom */}
+                <path d="M12 42 Q14 38 22 37 Q30 38 32 42" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none"/>
+                {/* Speech bubble emerging from bottom panel */}
+                <path d="M28 44 Q34 44 36 48 Q38 52 34 54 Q30 55 24 54 Q18 53 18 50 Q18 44 28 44Z" stroke="currentColor" strokeWidth="1" strokeOpacity="0.5" fill="currentColor" fillOpacity="0.05"/>
+                {/* Bubble tail */}
+                <path d="M26 44 Q24 42 22 44" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.4" fill="none"/>
+                {/* Korean text in bubble */}
+                <text x="20" y="51" fontSize="6.5" fill="currentColor" fillOpacity="0.55" fontFamily="serif">늦었어.</text>
               </svg>
-              <span className="relative flex-1 overflow-hidden">
-                <span className="block truncate text-[11px] text-ink/75 transition-opacity duration-300 group-hover:opacity-0 dark:text-white/68">
-                  panel-07.png
-                </span>
-                <span className="absolute inset-0 block truncate text-[11px] text-accent opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                  "You're late. Again."
-                </span>
-              </span>
+              <div className="flex-1 flex flex-col gap-2.5">
+                <div className="flex items-center gap-2 rounded-lg border border-black/[0.10] bg-black/[0.015] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 fill-ink/30 dark:fill-white/30">
+                    <path d="M4 4h16v12H7l-3 3V4z" />
+                  </svg>
+                  <span className="relative flex-1 overflow-hidden">
+                    <span className="block truncate text-[11px] text-ink/75 transition-opacity duration-300 group-hover:opacity-0 dark:text-white/68">
+                      panel-07.png
+                    </span>
+                    <span className="absolute inset-0 block truncate text-[11px] text-accent opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                      &ldquo;You&apos;re late. Again.&rdquo;
+                    </span>
+                  </span>
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-ink/65 dark:text-white/58">
+                  Upload panel images and review the extracted dialogue before
+                  you adapt it — same as every language pair here.
+                </p>
+              </div>
             </div>
-            <p className="text-[12px] leading-relaxed text-ink/68 dark:text-white/62">
-              Upload panel images and review the extracted dialogue before
-              you adapt it — same as every language pair here.
-            </p>
           </div>
         </MediumTile>
       </div>
