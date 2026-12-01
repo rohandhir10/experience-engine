@@ -7,6 +7,7 @@ import { SiteHeader } from "./SiteHeader";
 import { TargetLanguageSelect } from "./TargetLanguageSelect";
 import { YoutubeImportField, type YoutubeDraft } from "./YoutubeImportField";
 import { LyricsFileImportField } from "./LyricsFileImportField";
+import { InputCharacter } from "./InputCharacter";
 import { PipelineDiagram } from "./PipelineDiagram";
 import { ScrollReveal } from "./ScrollReveal";
 import { Footer } from "./Footer";
@@ -321,38 +322,45 @@ export function InputScreen({
           <label htmlFor="lyrics" className="sr-only">
             Paste song lyrics
           </label>
-          <textarea
-            ref={textareaRef}
-            id="lyrics"
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              autoGrow(e.target);
-              if (timedDraft && countBlocks(e.target.value) !== timedDraft.sections.length) {
-                // The edit changed how many sections this splits into -
-                // the draft's positional timing no longer means anything,
-                // so drop it rather than sync to the wrong lyric line.
-                setTimedDraft(null);
-              }
-              if (!sourceLanguageTouched) {
-                const detected = detectSourceLanguage(e.target.value);
-                if (detected && detected !== targetLanguage) {
-                  setSourceLanguage(detected);
+          {/* Relative wrapper so the idle character can sit in the corner */}
+          <div className="relative">
+            <textarea
+              ref={textareaRef}
+              id="lyrics"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                autoGrow(e.target);
+                if (timedDraft && countBlocks(e.target.value) !== timedDraft.sections.length) {
+                  // The edit changed how many sections this splits into -
+                  // the draft's positional timing no longer means anything,
+                  // so drop it rather than sync to the wrong lyric line.
+                  setTimedDraft(null);
                 }
-              }
-            }}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            placeholder="Paste song lyrics…"
-            rows={MIN_ROWS}
-            autoFocus
-            aria-describedby={error ? "lyrics-error" : undefined}
-            className="w-full resize-none overflow-y-auto rounded-2xl border border-black/10 bg-black/[0.02] px-6 py-5 text-[15px] leading-relaxed text-ink placeholder:text-ink/45 transition focus:border-black/20 dark:border-white/10 dark:bg-white/[0.04] dark:text-white dark:placeholder:text-white/38 dark:focus:border-white/20"
-          />
+                if (!sourceLanguageTouched) {
+                  const detected = detectSourceLanguage(e.target.value);
+                  if (detected && detected !== targetLanguage) {
+                    setSourceLanguage(detected);
+                  }
+                }
+              }}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              placeholder="Paste song lyrics…"
+              rows={MIN_ROWS}
+              autoFocus
+              aria-describedby={error ? "lyrics-error" : undefined}
+              className="w-full resize-none overflow-y-auto rounded-2xl border border-black/10 bg-black/[0.02] px-6 py-5 text-[15px] leading-relaxed text-ink placeholder:text-ink/45 transition focus:border-black/20 dark:border-white/10 dark:bg-white/[0.04] dark:text-white dark:placeholder:text-white/38 dark:focus:border-white/20"
+            />
+            {/* Idle character — fades out the moment the user starts typing */}
+            <div className="absolute bottom-3 right-4">
+              <InputCharacter visible={!text.trim()} />
+            </div>
+          </div>
 
           {error && (
             <p id="lyrics-error" role="alert" className="mt-3 text-[13px] text-red-500/80 dark:text-red-400/80">
