@@ -56,7 +56,7 @@ export function WritersRoomScroll() {
   const judgeTriggered = useRef(false);
 
   // ── Cursor glow ──────────────────────────────────────────────────────────
-  const [glow, setGlow]       = useState({ x: 0, y: 0, on: false });
+  const [glow, setGlow] = useState({ x: 0, y: 0, on: false });
 
   useEffect(() => {
     setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -158,9 +158,12 @@ export function WritersRoomScroll() {
   const literalAlpha   = mapRange(p, 0.22, 0.34);
   const rewriteAlpha   = (i: number) => mapRange(p, 0.38 + i * 0.045, 0.40 + i * 0.045);
   const judgeAlpha     = mapRange(p, 0.62, 0.72);
-  const winnerBig      = mapRange(p, 0.82, 0.92);
-  const reasonAlpha    = mapRange(p, 0.88, 0.96);
   const rewritesVisible = p < 0.80;
+
+  // Final stage
+  const beforeAfterAlpha = mapRange(p, 0.82, 0.92);
+  const reasonAlpha      = mapRange(p, 0.88, 0.96);
+  const ctaAlpha         = mapRange(p, 0.93, 1.0);
 
   if (reduced) return <StaticSummary />;
 
@@ -192,11 +195,11 @@ export function WritersRoomScroll() {
           className="absolute top-8 right-8 text-[10px] tracking-widest uppercase text-white/25 transition-all duration-500"
           style={{ opacity: Math.max(origAlpha, 0.001) }}
         >
-          {p < 0.36 ? "Original" : p < 0.62 ? "Writers’ Room" : p < 0.82 ? "The Judge" : "Result"}
+          {p < 0.36 ? "Original" : p < 0.62 ? "Writers' Room" : p < 0.80 ? "The Judge" : "Result"}
         </p>
 
         {/* ── Main content ─────────────────────────────────────────────── */}
-        <div className="relative z-10 w-full max-w-xl mx-auto flex flex-col items-center gap-6">
+        <div className="relative z-10 w-full max-w-2xl mx-auto flex flex-col items-center gap-6">
 
           {/* Original */}
           <div
@@ -221,7 +224,7 @@ export function WritersRoomScroll() {
 
           {/* Rewrites */}
           {rewritesVisible && (
-            <div className="w-full flex flex-col gap-2">
+            <div className="w-full max-w-xl mx-auto flex flex-col gap-2">
               <p
                 className="text-[10px] tracking-widest uppercase text-white/35 text-center mb-1 transition-opacity duration-500"
                 style={{ opacity: mapRange(p, 0.36, 0.42) }}
@@ -302,28 +305,62 @@ export function WritersRoomScroll() {
             </div>
           )}
 
-          {/* Winner */}
+          {/* ── Final stage: Before / After + CTA ────────────────────── */}
           {!rewritesVisible && (
-            <div
-              className="text-center transition-all duration-700"
-              style={{
-                opacity: winnerBig,
-                transform: `translateY(${lerp(20, 0, winnerBig)}px)`,
-              }}
-            >
-              <p className="text-[10px] tracking-widest uppercase text-accent/80 mb-3">Adapted</p>
-              <p className="font-serif text-2xl sm:text-3xl text-white leading-snug">
-                {EXAMPLE.rewrites[EXAMPLE.winnerIdx]}
-              </p>
+            <div className="w-full flex flex-col items-center gap-5">
+
+              {/* Before → After split */}
               <div
-                className="mt-5 max-w-sm mx-auto rounded-lg border border-white/[0.08] bg-white/[0.03] px-4 py-3 transition-all duration-700"
+                className="w-full grid grid-cols-2 gap-3 transition-all duration-700"
+                style={{
+                  opacity: beforeAfterAlpha,
+                  transform: `translateY(${lerp(24, 0, beforeAfterAlpha)}px)`,
+                }}
+              >
+                {/* Source */}
+                <div className="flex flex-col rounded-xl border border-white/[0.07] bg-white/[0.025] px-5 py-4 gap-2">
+                  <p className="text-[9px] tracking-widest uppercase text-white/28">Source</p>
+                  <p className="font-serif text-xl text-white/65 leading-snug">{EXAMPLE.original}</p>
+                  <p className="text-[10px] text-white/22 italic mt-auto pt-2">{EXAMPLE.source}</p>
+                  <p className="text-[11.5px] text-white/35 italic">{EXAMPLE.literal}</p>
+                </div>
+
+                {/* Adapted */}
+                <div className="flex flex-col rounded-xl border border-[rgba(184,86,46,0.35)] bg-[rgba(184,86,46,0.07)] px-5 py-4 gap-2">
+                  <p className="text-[9px] tracking-widest uppercase text-[rgb(184,86,46)] opacity-80">Adapted</p>
+                  <p className="font-serif text-xl text-white leading-snug">
+                    {EXAMPLE.rewrites[EXAMPLE.winnerIdx]}
+                  </p>
+                </div>
+              </div>
+
+              {/* Why card */}
+              <div
+                className="max-w-sm mx-auto rounded-lg border border-white/[0.07] bg-white/[0.03] px-4 py-3 text-center transition-all duration-700"
                 style={{
                   opacity: reasonAlpha,
                   transform: `translateY(${lerp(10, 0, reasonAlpha)}px)`,
                 }}
               >
-                <p className="text-[10px] tracking-widest uppercase text-white/30 mb-1.5">Why this line</p>
-                <p className="text-[12.5px] leading-relaxed text-white/62">{EXAMPLE.reason}</p>
+                <p className="text-[9px] tracking-widest uppercase text-white/28 mb-1.5">Why this line</p>
+                <p className="text-[12px] leading-relaxed text-white/55">{EXAMPLE.reason}</p>
+              </div>
+
+              {/* CTA */}
+              <div
+                className="transition-all duration-700"
+                style={{
+                  opacity: ctaAlpha,
+                  transform: `translateY(${lerp(10, 0, ctaAlpha)}px)`,
+                }}
+              >
+                <a
+                  href="/sign-up"
+                  className="inline-flex items-center gap-2 rounded-full bg-[rgb(184,86,46)] px-7 py-3 text-[13px] font-medium text-white hover:bg-[rgb(200,96,54)] transition-colors duration-200"
+                >
+                  Try it with your content
+                  <span aria-hidden>→</span>
+                </a>
               </div>
             </div>
           )}
@@ -331,7 +368,7 @@ export function WritersRoomScroll() {
 
         {/* ── Progress dots ─────────────────────────────────────────────── */}
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex gap-2">
-          {[0.1, 0.3, 0.5, 0.75, 0.9].map((threshold, i) => (
+          {[0.1, 0.3, 0.5, 0.75, 0.88, 0.97].map((threshold, i) => (
             <div
               key={i}
               className="h-1 rounded-full transition-all duration-500"
@@ -349,12 +386,24 @@ export function WritersRoomScroll() {
 
 function StaticSummary() {
   return (
-    <div className="bg-[#0d0b09] py-20 px-6 flex flex-col items-center gap-6 text-center">
-      <p className="text-[10px] tracking-widest uppercase text-white/35">The Writers&apos; Room</p>
-      <p className="font-serif text-2xl text-white max-w-sm leading-snug">
-        {EXAMPLE.rewrites[EXAMPLE.winnerIdx]}
-      </p>
-      <p className="text-[12.5px] text-white/55 max-w-xs leading-relaxed">{EXAMPLE.reason}</p>
+    <div className="bg-[#0d0b09] py-20 px-6 flex flex-col items-center gap-6">
+      <div className="w-full max-w-2xl grid grid-cols-2 gap-3">
+        <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-5 py-4">
+          <p className="text-[9px] tracking-widest uppercase text-white/28 mb-2">Source</p>
+          <p className="font-serif text-xl text-white/65 leading-snug">{EXAMPLE.original}</p>
+          <p className="text-[10px] text-white/22 italic mt-2">{EXAMPLE.source}</p>
+        </div>
+        <div className="rounded-xl border border-[rgba(184,86,46,0.35)] bg-[rgba(184,86,46,0.07)] px-5 py-4">
+          <p className="text-[9px] tracking-widest uppercase text-[rgb(184,86,46)] opacity-80 mb-2">Adapted</p>
+          <p className="font-serif text-xl text-white leading-snug">{EXAMPLE.rewrites[EXAMPLE.winnerIdx]}</p>
+        </div>
+      </div>
+      <a
+        href="/sign-up"
+        className="inline-flex items-center gap-2 rounded-full bg-[rgb(184,86,46)] px-7 py-3 text-[13px] font-medium text-white"
+      >
+        Try it with your content <span aria-hidden>→</span>
+      </a>
     </div>
   );
 }
