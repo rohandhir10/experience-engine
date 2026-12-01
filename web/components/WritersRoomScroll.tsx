@@ -2,18 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// Scroll-driven "Writers' Room in action" section.
-// 500vh tall; inner content is sticky. As the user scrolls through the
-// 400vh of travel, five stages play out:
-//   0  → original lyric appears
-//   1  → literal anchor drops in
-//   2  → five rewrites fire in one by one
-//   3  → Judge scores each; winner highlighted
-//   4  → winner rises and the reason surfaces
-//
-// Falls back to a static summary at reduced-motion or when the section
-// hasn't been reached yet.
-
 // Omniscient Reader's Viewpoint (전지적 독자 시점) — opening line.
 // 마지막 독자 means "the final reader, the one who reached the end" —
 // not simply "the most recent reader" as a literal English rendering implies.
@@ -38,26 +26,49 @@ const EXAMPLE = {
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * Math.max(0, Math.min(1, t));
 }
-
 function mapRange(v: number, inMin: number, inMax: number) {
   return Math.max(0, Math.min(1, (v - inMin) / (inMax - inMin)));
 }
+function easeOutCubic(t: number) {
+  return 1 - Math.pow(1 - t, 3);
+}
 
 export function WritersRoomScroll() {
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef   = useRef<HTMLDivElement>(null);
+  const stickyRef   = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0);
-  const [reduced, setReduced] = useState(false);
+  const [reduced, setReduced]   = useState(false);
+
+  // ── Typewriter ──────────────────────────────────────────────────────────
+  const [charCounts, setCharCounts] = useState<number[]>(
+    EXAMPLE.rewrites.map(() => 0)
+  );
+  const charRef      = useRef(EXAMPLE.rewrites.map(() => 0));
+  const timerRef     = useRef<(ReturnType<typeof setInterval> | null)[]>(
+    EXAMPLE.rewrites.map(() => null)
+  );
+  const startedRef   = useRef(EXAMPLE.rewrites.map(() => false));
+
+  // ── Strikethrough ────────────────────────────────────────────────────────
+  const [strikeWidths, setStrikeWidths] = useState<number[]>(
+    EXAMPLE.rewrites.map(() => 0)
+  );
+  const judgeTriggered = useRef(false);
+
+  // ── Cursor glow ──────────────────────────────────────────────────────────
+  const [glow, setGlow]       = useState({ x: 0, y: 0, on: false });
 
   useEffect(() => {
     setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }, []);
 
+  // Scroll tracking
   useEffect(() => {
     if (reduced) return;
     const onScroll = () => {
       const el = scrollRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
+      const rect      = el.getBoundingClientRect();
       const scrollable = el.offsetHeight - window.innerHeight;
       if (scrollable <= 0) return;
       setProgress(Math.max(0, Math.min(1, -rect.top / scrollable)));
@@ -67,52 +78,130 @@ export function WritersRoomScroll() {
     return () => window.removeEventListener("scroll", onScroll);
   }, [reduced]);
 
-  // Stage thresholds
-  const p = progress;
-  const origAlpha   = mapRange(p, 0.05, 0.18);
-  const literalAlpha = mapRange(p, 0.22, 0.34);
-  const rewriteAlpha = (i: number) => mapRange(p, 0.38 + i * 0.045, 0.40 + i * 0.045);
-  const judgeAlpha  = mapRange(p, 0.62, 0.72);
-  const winnerBig   = mapRange(p, 0.82, 0.92);
-  const reasonAlpha = mapRange(p, 0.88, 0.96);
+  // Cursor glow — track pointer inside the sticky viewport
+  useEffect(() => {
+    const el = stickyRef.current;
+    if (!el || reduced) return;
+    const onMove = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      setGlow({ x: e.clientX - r.left, y: e.clientY - r.top, on: true });
+    };
+    const onLeave = () => setGlow(g => ({ ...g, on: false }));
+    el.addEventListener("pointermove", onMove as EventListener);
+    el.addEventListener("pointerleave", onLeave);
+    return () => {
+      el.removeEventListener("pointermove", onMove as EventListener);
+      el.removeEventListener("pointerleave", onLeave);
+    };
+  }, [reduced]);
 
-  // After winner rises, collapse rewrites
+  // Typewriter — start each rewrite when it scrolls into view
+  useEffect(() => {
+    if (reduced) return;
+    EXAMPLE.rewrites.forEach((rewrite, i) => {
+      const alpha = mapRange(progress, 0.38 + i * 0.045, 0.40 + i * 0.045);
+      if (alpha > 0.3 && !startedRef.current[i]) {
+        startedRef.current[i] = true;
+        charRef.current[i] = 0;
+        const timer = setInterval(() => {
+          charRef.current[i] = Math.min(
+            charRef.current[i] + 2,
+            rewrite.length
+          );
+          setCharCounts([...charRef.current]);
+          if (charRef.current[i] >= rewrite.length) {
+            clearInterval(timer);
+            timerRef.current[i] = null;
+          }
+        }, 20);
+        timerRef.current[i] = timer;
+      }
+    });
+  }, [progress, reduced]);
+
+  // Strikethrough — animate all losers when Judge mode unlocks
+  useEffect(() => {
+    if (reduced) return;
+    const judgeAlpha = mapRange(progress, 0.62, 0.72);
+    if (judgeAlpha > 0.3 && !judgeTriggered.current) {
+      judgeTriggered.current = true;
+      EXAMPLE.rewrites.forEach((_, i) => {
+        if (i === EXAMPLE.winnerIdx) return;
+        const loserOrder = i < EXAMPLE.winnerIdx ? i : i - 1;
+        setTimeout(() => {
+          const start    = performance.now();
+          const duration = 380;
+          const tick = (now: number) => {
+            const t = easeOutCubic(Math.min(1, (now - start) / duration));
+            setStrikeWidths(prev => {
+              const next = [...prev];
+              next[i] = t * 100;
+              return next;
+            });
+            if (t < 1) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }, loserOrder * 130);
+      });
+    }
+  }, [progress, reduced]);
+
+  // Cleanup intervals on unmount
+  useEffect(() => {
+    return () => {
+      timerRef.current.forEach(t => t && clearInterval(t));
+    };
+  }, []);
+
+  const p              = progress;
+  const origAlpha      = mapRange(p, 0.05, 0.18);
+  const literalAlpha   = mapRange(p, 0.22, 0.34);
+  const rewriteAlpha   = (i: number) => mapRange(p, 0.38 + i * 0.045, 0.40 + i * 0.045);
+  const judgeAlpha     = mapRange(p, 0.62, 0.72);
+  const winnerBig      = mapRange(p, 0.82, 0.92);
+  const reasonAlpha    = mapRange(p, 0.88, 0.96);
   const rewritesVisible = p < 0.80;
 
   if (reduced) return <StaticSummary />;
 
   return (
     <div ref={scrollRef} style={{ height: "500vh" }} className="relative">
-      {/* Sticky viewport */}
-      <div className="sticky top-0 h-screen overflow-hidden bg-[#0d0b09] flex flex-col items-center justify-center px-6">
+      <div
+        ref={stickyRef}
+        className="sticky top-0 h-screen overflow-hidden bg-[#0d0b09] flex flex-col items-center justify-center px-6"
+      >
+        {/* ── Cursor glow ──────────────────────────────────────────────── */}
+        <div
+          className="pointer-events-none absolute inset-0 transition-opacity duration-700"
+          style={{
+            opacity: glow.on ? 1 : 0,
+            background: `radial-gradient(700px circle at ${glow.x}px ${glow.y}px, rgba(184,86,46,0.10), transparent 65%)`,
+          }}
+        />
 
-        {/* Scroll-hint fades out once things start appearing */}
+        {/* ── Scroll hint ───────────────────────────────────────────────── */}
         <p
-          className="absolute top-8 left-1/2 -translate-x-1/2 text-[11px] tracking-widest uppercase text-white/30 transition-opacity duration-700"
+          className="absolute top-8 left-1/2 -translate-x-1/2 text-[11px] tracking-widest uppercase text-white/30 transition-opacity duration-700 pointer-events-none"
           style={{ opacity: lerp(1, 0, mapRange(p, 0.04, 0.12)) }}
         >
           Scroll to watch it work
         </p>
 
-        {/* Stage label */}
-        <div className="absolute top-8 right-8 text-right">
-          <p
-            className="text-[10px] tracking-widest uppercase text-white/25 transition-all duration-500"
-            style={{ opacity: Math.max(origAlpha, 0.001) }}
-          >
-            {p < 0.36 ? "Original" : p < 0.62 ? "Writers' Room" : p < 0.82 ? "The Judge" : "Result"}
-          </p>
-        </div>
+        {/* ── Stage label ───────────────────────────────────────────────── */}
+        <p
+          className="absolute top-8 right-8 text-[10px] tracking-widest uppercase text-white/25 transition-all duration-500"
+          style={{ opacity: Math.max(origAlpha, 0.001) }}
+        >
+          {p < 0.36 ? "Original" : p < 0.62 ? "Writers’ Room" : p < 0.82 ? "The Judge" : "Result"}
+        </p>
 
-        <div className="w-full max-w-xl mx-auto flex flex-col items-center gap-6">
+        {/* ── Main content ─────────────────────────────────────────────── */}
+        <div className="relative z-10 w-full max-w-xl mx-auto flex flex-col items-center gap-6">
 
-          {/* ── Original ── */}
+          {/* Original */}
           <div
             className="text-center transition-all duration-700"
-            style={{
-              opacity: origAlpha,
-              transform: `translateY(${lerp(16, 0, origAlpha)}px)`,
-            }}
+            style={{ opacity: origAlpha, transform: `translateY(${lerp(16, 0, origAlpha)}px)` }}
           >
             <p className="text-[10px] tracking-widest uppercase text-white/35 mb-2">{EXAMPLE.lang}</p>
             <p className="font-serif text-3xl sm:text-4xl text-white leading-snug">
@@ -121,65 +210,90 @@ export function WritersRoomScroll() {
             <p className="mt-2 text-[10px] text-white/22 italic">{EXAMPLE.source}</p>
           </div>
 
-          {/* ── Literal anchor ── */}
+          {/* Literal anchor */}
           <div
             className="text-center transition-all duration-700"
-            style={{
-              opacity: literalAlpha,
-              transform: `translateY(${lerp(14, 0, literalAlpha)}px)`,
-            }}
+            style={{ opacity: literalAlpha, transform: `translateY(${lerp(14, 0, literalAlpha)}px)` }}
           >
             <p className="text-[10px] tracking-widest uppercase text-white/35 mb-2">Literal anchor</p>
             <p className="text-[15px] text-white/70 italic">{EXAMPLE.literal}</p>
           </div>
 
-          {/* ── Rewrites ── */}
+          {/* Rewrites */}
           {rewritesVisible && (
-            <div className="w-full flex flex-col gap-2 transition-opacity duration-500" style={{ opacity: rewritesVisible ? 1 : 0 }}>
+            <div className="w-full flex flex-col gap-2">
               <p
-                className="text-[10px] tracking-widest uppercase text-white/35 text-center transition-opacity duration-500 mb-1"
+                className="text-[10px] tracking-widest uppercase text-white/35 text-center mb-1 transition-opacity duration-500"
                 style={{ opacity: mapRange(p, 0.36, 0.42) }}
               >
                 5 rewrites
               </p>
-              {EXAMPLE.rewrites.map((r, i) => {
-                const a = rewriteAlpha(i);
-                const isWinner = i === EXAMPLE.winnerIdx;
-                const judgeHighlight = judgeAlpha > 0.4 && isWinner;
+              {EXAMPLE.rewrites.map((rewrite, i) => {
+                const a         = rewriteAlpha(i);
+                const isWinner  = i === EXAMPLE.winnerIdx;
+                const judgeOn   = judgeAlpha > 0.4;
+                const highlight = judgeOn && isWinner;
+                const dimmed    = judgeOn && !isWinner;
+                const dimAmt    = lerp(1, 0.22, mapRange(p, 0.68, 0.78));
+
                 return (
                   <div
                     key={i}
-                    className="flex items-start gap-3 rounded-lg px-4 py-2.5 transition-all duration-500"
+                    className="relative flex items-start gap-3 rounded-lg px-4 py-2.5 transition-all duration-500"
                     style={{
-                      opacity: a * (judgeAlpha > 0.4 && !isWinner ? lerp(1, 0.28, mapRange(p, 0.68, 0.78)) : 1),
+                      opacity: a * (dimmed ? dimAmt : 1),
                       transform: `translateY(${lerp(10, 0, a)}px)`,
-                      background: judgeHighlight
+                      background: highlight
                         ? `rgba(184,86,46,${mapRange(p, 0.68, 0.78) * 0.18})`
-                        : "transparent",
-                      borderColor: judgeHighlight
-                        ? `rgba(184,86,46,${mapRange(p, 0.68, 0.78) * 0.5})`
                         : "transparent",
                       borderWidth: "1px",
                       borderStyle: "solid",
+                      borderColor: highlight
+                        ? `rgba(184,86,46,${mapRange(p, 0.68, 0.78) * 0.5})`
+                        : "transparent",
                     }}
                   >
                     <span className="mt-0.5 shrink-0 text-[11px] text-white/25 w-4">{i + 1}</span>
+
+                    {/* Typewriter text */}
                     <p
-                      className="text-[13px] leading-relaxed transition-colors duration-500"
-                      style={{ color: judgeHighlight ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.58)" }}
+                      className="text-[13px] leading-relaxed transition-colors duration-500 relative"
+                      style={{ color: highlight ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.58)" }}
                     >
-                      {r}
+                      {rewrite.slice(0, charCounts[i])}
+                      {charCounts[i] > 0 && charCounts[i] < rewrite.length && (
+                        <span className="animate-pulse ml-px opacity-70">▎</span>
+                      )}
                     </p>
+
+                    {/* Strikethrough for losers */}
+                    {!isWinner && (
+                      <div
+                        className="pointer-events-none absolute top-1/2 -translate-y-1/2"
+                        style={{
+                          left: "2.5rem",
+                          right: "1rem",
+                          height: "1px",
+                          background: "rgba(210,55,55,0.65)",
+                          transformOrigin: "left center",
+                          scaleX: strikeWidths[i] / 100,
+                          width: `${strikeWidths[i]}%`,
+                        }}
+                      />
+                    )}
+
                     {/* Judge score */}
                     {judgeAlpha > 0.1 && (
                       <span
                         className="ml-auto shrink-0 text-[11px] font-mono transition-all duration-500"
                         style={{
                           opacity: judgeAlpha,
-                          color: isWinner ? "rgb(184,86,46)" : "rgba(255,255,255,0.3)",
+                          color: isWinner ? "rgb(184,86,46)" : "rgba(255,255,255,0.28)",
                         }}
                       >
-                        {isWinner ? "✓ best" : ["6.1", "7.3", "7.8", "8.2"][i < EXAMPLE.winnerIdx ? i : i - 1]}
+                        {isWinner
+                          ? "✓ best"
+                          : ["6.1", "7.3", "7.8", "8.2"][i < EXAMPLE.winnerIdx ? i : i - 1]}
                       </span>
                     )}
                   </div>
@@ -188,7 +302,7 @@ export function WritersRoomScroll() {
             </div>
           )}
 
-          {/* ── Winner ── */}
+          {/* Winner */}
           {!rewritesVisible && (
             <div
               className="text-center transition-all duration-700"
@@ -201,7 +315,6 @@ export function WritersRoomScroll() {
               <p className="font-serif text-2xl sm:text-3xl text-white leading-snug">
                 {EXAMPLE.rewrites[EXAMPLE.winnerIdx]}
               </p>
-              {/* Reason */}
               <div
                 className="mt-5 max-w-sm mx-auto rounded-lg border border-white/[0.08] bg-white/[0.03] px-4 py-3 transition-all duration-700"
                 style={{
@@ -216,7 +329,7 @@ export function WritersRoomScroll() {
           )}
         </div>
 
-        {/* Progress dots */}
+        {/* ── Progress dots ─────────────────────────────────────────────── */}
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex gap-2">
           {[0.1, 0.3, 0.5, 0.75, 0.9].map((threshold, i) => (
             <div
