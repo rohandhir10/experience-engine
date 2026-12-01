@@ -71,8 +71,9 @@ function CandidateDiagram() {
         ))}
       </div>
       <p className="mt-4 border-t border-black/[0.10] pt-4 text-[12.5px] italic leading-relaxed text-ink/68 dark:border-white/[0.10] dark:text-ink-dark/68">
-        &ldquo;Kept the near-rhyme, dropped the literal &lsquo;grows&rsquo;
-        to make it singable against the melody.&rdquo;
+        &ldquo;Kept the character&rsquo;s clipped cadence, dropped the
+        literal &lsquo;grows&rsquo; to preserve their voice without sounding
+        formal.&rdquo;
       </p>
     </div>
   );
@@ -129,9 +130,9 @@ export default function HowItWorksPage() {
               One wins, and it has to say why.
             </h1>
             <p className="mt-4 max-w-prose text-[15px] leading-relaxed text-ink/78 dark:text-ink-dark/78">
-              Every line — whether it's a song lyric or a comic panel's
-              dialogue — goes through the same three-stage pipeline below,
-              and every departure from a literal translation ships with a
+              Every line — whether it's a comic panel's dialogue or a song
+              lyric — goes through the same three-stage pipeline below, and
+              every departure from a literal translation ships with a
               plain-language reason instead of a silent rewrite.
             </p>
           </div>
@@ -196,31 +197,7 @@ export default function HowItWorksPage() {
           </p>
         </section>
 
-        {/* dark:border-white/[0.12] - this card's fixed dark background
-            (#181310) is the exact same hex as the page's own dark-mode
-            background, confirmed via computed styles - with no border it
-            was completely invisible as a card in dark mode specifically
-            (light mode's cream page background gives it real contrast
-            with no border needed). */}
-        <div className="mt-14 rounded-2xl bg-[#181310] p-8 dark:border dark:border-white/[0.12] sm:p-10">
-          <p className="text-[12px] uppercase tracking-[0.15em] text-white/62">Music</p>
-          <h2 className="mt-3 max-w-lg font-serif text-[1.5rem] leading-[1.25] text-white sm:text-[1.7rem]">
-            Source lyrics in, verified output out.
-          </h2>
-          <p className="mt-3 max-w-xl text-[13px] leading-relaxed text-white/62">
-            Six languages, either direction — English, Hindi, Japanese,
-            Korean, Spanish, and Urdu — each with its own language profile
-            so idiom and rhythm checks apply the rules that actually govern
-            that language, not one generic ruleset stretched across all six.
-            Results are cached by the content itself, so re-submitting the
-            same lyric doesn't re-run the pipeline from scratch.
-          </p>
-          <div className="mt-8">
-            <PipelineDiagramDark />
-          </div>
-        </div>
-
-        <div className="mt-8 rounded-2xl bg-[#141a2b] p-8 sm:p-10">
+        <div className="mt-14 rounded-2xl bg-[#141a2b] p-8 sm:p-10">
           <p className="text-[12px] uppercase tracking-[0.15em] text-white/62">
             Webtoons &amp; comics
           </p>
@@ -236,8 +213,8 @@ export default function HowItWorksPage() {
             the scene — so a character's established voice carries into the
             per-bubble prompt for every one of their lines, not just the
             first. From there, every line runs through the same
-            Translator → Creative Adapter → Judge pipeline the music side
-            uses — not a separate, lesser engine.
+            Translator → Creative Adapter → Judge pipeline — not a
+            separate, lesser engine.
           </p>
           <p className="mt-3 max-w-xl text-[13px] leading-relaxed text-white/62">
             An optional redraw pass can erase the original lettering,
@@ -251,6 +228,30 @@ export default function HowItWorksPage() {
           </p>
           <div className="mt-8">
             <ComicsPipelineDiagram />
+          </div>
+        </div>
+
+        {/* dark:border-white/[0.12] - this card's fixed dark background
+            (#181310) is the exact same hex as the page's own dark-mode
+            background, confirmed via computed styles - with no border it
+            was completely invisible as a card in dark mode specifically
+            (light mode's cream page background gives it real contrast
+            with no border needed). */}
+        <div className="mt-8 rounded-2xl bg-[#181310] p-8 dark:border dark:border-white/[0.12] sm:p-10">
+          <p className="text-[12px] uppercase tracking-[0.15em] text-white/62">Music</p>
+          <h2 className="mt-3 max-w-lg font-serif text-[1.5rem] leading-[1.25] text-white sm:text-[1.7rem]">
+            Source lyrics in, verified output out.
+          </h2>
+          <p className="mt-3 max-w-xl text-[13px] leading-relaxed text-white/62">
+            Six languages, either direction — English, Hindi, Japanese,
+            Korean, Spanish, and Urdu — each with its own language profile
+            so idiom and rhythm checks apply the rules that actually govern
+            that language, not one generic ruleset stretched across all six.
+            Results are cached by the content itself, so re-submitting the
+            same lyric doesn't re-run the pipeline from scratch.
+          </p>
+          <div className="mt-8">
+            <PipelineDiagramDark />
           </div>
         </div>
 
