@@ -8,6 +8,7 @@ import { ScrollReveal } from "@/components/ScrollReveal";
 import { JsonLd } from "@/components/JsonLd";
 import { readMediumPreference, type Medium } from "@/lib/mediumPreference";
 import { FOUNDER_NAME } from "@/lib/seo";
+import { BlueprintReveal } from "@/components/BlueprintReveal";
 import { webPageJsonLd, faqPageJsonLd } from "@/lib/schema";
 import { homepageFaqs } from "@/lib/faqs";
 
@@ -150,7 +151,22 @@ export default function Home() {
       </div>
 
       <div
-        className="animate-fade-up mx-auto mt-12 grid w-full max-w-3xl grid-cols-1 gap-5 sm:grid-cols-2"
+        className="animate-fade-up mx-auto mt-10 w-full max-w-3xl"
+        style={{ animationDelay: "110ms" }}
+      >
+        <BlueprintReveal
+          beforeSrc="/blueprint-before.webp"
+          afterSrc="/blueprint-after.webp"
+          alt="Korean webtoon panel — move cursor to reveal the English adaptation"
+          className="w-full border border-black/[0.10] dark:border-white/10"
+        />
+        <p className="mt-2 text-center text-[11px] text-ink/48 dark:text-white/40">
+          Original (Korean) → move your cursor → adapted (English)
+        </p>
+      </div>
+
+      <div
+        className="animate-fade-up mx-auto mt-8 grid w-full max-w-3xl grid-cols-1 gap-5 sm:grid-cols-2"
         style={{ animationDelay: "120ms" }}
       >
         <MediumTile
