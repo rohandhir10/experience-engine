@@ -77,7 +77,14 @@ class ChapterTimeoutError(RuntimeError):
     """
 
 
-def _bubble_song_dna(dna: ChapterDNA, bubble: BubbleInput) -> SongDNA:
+def _bubble_song_dna(
+    dna: ChapterDNA,
+    bubble: BubbleInput,
+    bubble_index: int = 1,
+    total_bubbles: int = 1,
+    prev_text: str | None = None,
+    next_text: str | None = None,
+) -> SongDNA:
     """Wraps a chapter-wide ChapterDNA + one bubble into a single-section
     SongDNA — see this module's docstring for why. `tone` fills
     `poetic_register` (both are "the work's rhetorical register, a
@@ -87,12 +94,55 @@ def _bubble_song_dna(dna: ChapterDNA, bubble: BubbleInput) -> SongDNA:
     happening" and "why it's built this way" collapse into the same
     answer for a single dramatic beat, unlike a whole song's arc.
 
-    The single SectionProfile is an honestly neutral placeholder, not a
-    real per-bubble analysis — Chapter DNA was never asked to produce
-    one (see this module's docstring). `dominant_feeling` is the one
-    field that gets a real value (the chapter's tone) rather than
-    "unspecified", since it costs nothing and is directly known.
+    The SectionProfile was previously all neutral placeholders; it now
+    derives what it can directly from the bubble's known facts:
+    - `relation_to_adjacent`: position in chapter + clipped adjacent
+      source texts — the Writers' Room always knew the chapter context
+      but had no way to anchor this bubble's place in the sequence.
+    - `density`: derived from source-text character count — a heuristic,
+      but grounded in the actual text rather than "moderate" for every
+      line regardless of length.
+    - `function`: "narration" for narration bubbles, "dialogue"
+      otherwise — reflects what the bubble IS, not a fixed guess.
+    `dominant_feeling` stays the chapter tone (directly known, cheap).
+    Valence/intensity stay neutral (0.0/0.5) — deriving those would
+    require an extra LLM call that the chapter DNA prompt was never
+    asked to produce.
     """
+    # Relation to adjacent: position + clipped neighboring texts.
+    _MAX_ADJ = 60
+
+    def _clip(t: str) -> str:
+        return t[:_MAX_ADJ] + "…" if len(t) > _MAX_ADJ else t
+
+    adj_parts: list[str] = [f"bubble {bubble_index} of {total_bubbles}"]
+    if bubble_index == 1 and total_bubbles == 1:
+        adj_parts.append("only bubble in chapter")
+    elif bubble_index == 1:
+        adj_parts.append("chapter opening")
+    elif bubble_index == total_bubbles:
+        adj_parts.append("chapter close")
+    if prev_text:
+        adj_parts.append(f'follows: "{_clip(prev_text)}"')
+    if next_text:
+        adj_parts.append(f'precedes: "{_clip(next_text)}"')
+    relation_to_adjacent = "; ".join(adj_parts)
+
+    # Density: derived from source-text length.
+    n = len(bubble.source_text.strip())
+    if n < 20:
+        density_val: str = "sparse"
+        density_note = f"{n}-char source — short line"
+    elif n > 70:
+        density_val = "dense"
+        density_note = f"{n}-char source — long line"
+    else:
+        density_val = "moderate"
+        density_note = f"{n}-char source — mid-length line"
+
+    # Narrative function: reflect the bubble's kind when known.
+    function = bubble.kind if bubble.kind in {"dialogue", "narration"} else "dialogue"
+
     return SongDNA(
         artistic_thesis=dna.artistic_thesis,
         genre_feel=dna.genre_feel,
@@ -105,16 +155,13 @@ def _bubble_song_dna(dna: ChapterDNA, bubble: BubbleInput) -> SongDNA:
                 name=bubble.id,
                 narrative_function=NarrativeFunctionItem(
                     section=bubble.id,
-                    function="dialogue",
-                    relation_to_adjacent=(
-                        "not analyzed — Chapter DNA is chapter-wide only, no "
-                        "per-bubble breakdown exists yet"
-                    ),
+                    function=function,
+                    relation_to_adjacent=relation_to_adjacent,
                 ),
                 density=DensityItem(
                     section=bubble.id,
-                    density="moderate",
-                    note="not analyzed — no per-bubble density analysis exists yet",
+                    density=density_val,
+                    note=density_note,
                 ),
                 emotional_arc_point=EmotionalArcPoint(
                     section=bubble.id,
@@ -218,6 +265,10 @@ def adapt_bubble(
     room_memory: RoomMemory,
     client: LLMClient,
     profile: LanguageProfile = NEUTRAL_PROFILE,
+    bubble_index: int = 1,
+    total_bubbles: int = 1,
+    prev_text: str | None = None,
+    next_text: str | None = None,
 ) -> SectionResultV1:
     """Runs ONE bubble through the same Translator -> Creative Adapter ->
     Judge room a song section already uses. `bubble.voice` threads
@@ -232,8 +283,16 @@ def adapt_bubble(
     passes this - engine/pipeline.py's run_engine has no
     emphasis_markup argument at all, so every song prompt/output stays
     byte-identical to before this existed.
+
+    `bubble_index`, `total_bubbles`, `prev_text`, `next_text` are
+    forwarded to `_bubble_song_dna` to populate real per-bubble context
+    in the SectionProfile (position, adjacent lines, density).
+    Callers that only have one bubble (tests, one-off calls) can omit
+    them — the defaults produce valid single-bubble context.
     """
-    wrapped_dna = _bubble_song_dna(dna, bubble)
+    wrapped_dna = _bubble_song_dna(
+        dna, bubble, bubble_index, total_bubbles, prev_text, next_text
+    )
     return run_section(
         client,
         bubble.source_text,
@@ -408,11 +467,35 @@ def adapt_chapter(
             continue
         if on_stage:
             on_stage(bubble.id, "adapting", index, total)
-        result = adapt_bubble(chapter, dna, bubble, room_memory, client, profile)
+        # Nearest non-skip neighbors — skip sfx/background bubbles so their
+        # source text never reaches the model (matches the _SKIP_KINDS
+        # guarantee in _build_skip_result). `index` is 1-based; bubbles is
+        # 0-based, so the bubble immediately before this one is at index-2.
+        prev_text = next(
+            (chapter.bubbles[j].source_text for j in range(index - 2, -1, -1)
+             if chapter.bubbles[j].kind not in _SKIP_KINDS),
+            None,
+        )
+        next_text = next(
+            (chapter.bubbles[j].source_text for j in range(index, total)
+             if chapter.bubbles[j].kind not in _SKIP_KINDS),
+            None,
+        )
+        result = adapt_bubble(
+            chapter, dna, bubble, room_memory, client, profile,
+            bubble_index=index,
+            total_bubbles=total,
+            prev_text=prev_text,
+            next_text=next_text,
+        )
         if on_stage:
             on_stage(bubble.id, "verifying", index, total)
         result = _verify_and_correct_bubble(
-            result, chapter, dna, bubble, room_memory, client, profile
+            result, chapter, dna, bubble, room_memory, client, profile,
+            bubble_index=index,
+            total_bubbles=total,
+            prev_text=prev_text,
+            next_text=next_text,
         )
         results.append(result)
         room_memory.prior_rulings.append(result.ruling)
@@ -439,6 +522,10 @@ def _verify_and_correct_bubble(
     room_memory: RoomMemory,
     client: LLMClient,
     profile: LanguageProfile,
+    bubble_index: int = 1,
+    total_bubbles: int = 1,
+    prev_text: str | None = None,
+    next_text: str | None = None,
 ) -> SectionResultV1:
     """Verifies one adapted bubble and, on an error-severity finding,
     re-judges it once with that finding as corrective context.
@@ -481,7 +568,7 @@ def _verify_and_correct_bubble(
             client,
             result,
             bubble.source_text,
-            _bubble_song_dna(dna, bubble),
+            _bubble_song_dna(dna, bubble, bubble_index, total_bubbles, prev_text, next_text),
             bubble.id,
             room_memory,
             "\n".join(f"- {f.detail}" for f in errors),
