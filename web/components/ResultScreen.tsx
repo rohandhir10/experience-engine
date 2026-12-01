@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { ExperienceResult } from "@/lib/types";
 import { SiteHeader } from "./SiteHeader";
+import { JudgeCharacter } from "./JudgeCharacter";
 import { ComparisonCard } from "./ComparisonCard";
 import { CopyLinkButton } from "./CopyLinkButton";
 import { SaveControls } from "./SaveControls";
@@ -126,6 +127,11 @@ export function ResultScreen({ result }: { result: ExperienceResult }) {
       />
 
       <div className="animate-fade-up mx-auto mt-16 max-w-2xl text-center sm:mt-24">
+        <div className="mb-4 flex justify-center">
+          <div className="pointer-events-none select-none text-accent/55">
+            <JudgeCharacter size={44} />
+          </div>
+        </div>
         <p className="font-serif text-[1.7rem] leading-[1.4] tracking-tight text-ink dark:text-ink-dark sm:text-[2.05rem]">
           {result.hook}
         </p>

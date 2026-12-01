@@ -2,6 +2,7 @@ import { forwardRef, useState } from "react";
 import type { SectionComparison } from "@/lib/types";
 import { LoreStoryline } from "./LoreStoryline";
 import { DeviationText } from "./DeviationText";
+import { JudgeBust } from "./JudgeCharacter";
 
 function humanize(id: string): string {
   const cleaned = id.replace(/_/g, " ").trim();
@@ -89,11 +90,16 @@ export const ComparisonCard = forwardRef<
         </div>
 
         <div className="space-y-2 md:pl-8">
-          <span
-            className="inline-flex items-center rounded-full bg-accent/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.15em] text-accent"
-          >
-            Castia
-          </span>
+          <div className="flex items-end gap-2.5">
+            <span
+              className="inline-flex items-center rounded-full bg-accent/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.15em] text-accent"
+            >
+              Castia
+            </span>
+            <div className="pointer-events-none select-none text-accent/50">
+              <JudgeBust size={28} />
+            </div>
+          </div>
           <p className="max-w-prose font-serif text-[19px] leading-relaxed text-ink dark:text-ink-dark sm:text-[21px]">
             <DeviationText text={section.aura} deviations={section.deviations} why={section.why} />
           </p>
