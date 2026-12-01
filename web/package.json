@@ -6,7 +6,7 @@
     "postinstall": "node scripts/copy-pdf-worker.js",
     "predev": "node scripts/copy-pdf-worker.js",
     "prebuild": "node scripts/copy-pdf-worker.js",
-    "dev": "next dev",
+    "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

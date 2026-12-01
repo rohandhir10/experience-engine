@@ -20,8 +20,33 @@ const path = require("path");
 // of 2026) that threw "is not a function" on real, current browser
 // versions during testing. legacy/ targets a wider compatibility range,
 // which is the point of it existing at all.
-const src = require.resolve("pdfjs-dist/legacy/build/pdf.worker.min.mjs");
-const dest = path.join(__dirname, "..", "public", "pdf.worker.min.mjs");
+// pdfjs-dist 6.2.x ships only source maps in its npm package (the actual
+// .mjs bundles are absent). Try the expected path and fall back gracefully
+// so local dev and CI don't hard-fail when the file isn't there.
+const candidates = [
+  "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
+  "pdfjs-dist/legacy/build/pdf.worker.mjs",
+  "pdfjs-dist/build/pdf.worker.min.mjs",
+  "pdfjs-dist/build/pdf.worker.mjs",
+];
 
+let src = null;
+for (const candidate of candidates) {
+  try {
+    src = require.resolve(candidate);
+    break;
+  } catch {}
+}
+
+if (!src) {
+  console.warn(
+    "copy-pdf-worker: pdfjs-dist worker bundle not found (tried:",
+    candidates.join(", ") + ").",
+    "PDF import will not work until the bundle ships. Skipping."
+  );
+  process.exit(0);
+}
+
+const dest = path.join(__dirname, "..", "public", "pdf.worker.min.mjs");
 fs.copyFileSync(src, dest);
-console.log(`Copied pdf.worker.min.mjs -> ${path.relative(process.cwd(), dest)}`);
+console.log(`Copied ${path.basename(src)} -> ${path.relative(process.cwd(), dest)}`);
