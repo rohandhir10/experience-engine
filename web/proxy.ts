@@ -29,9 +29,14 @@ import { NextRequest, NextResponse } from "next/server";
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
 
+  // Next.js webpack dev mode (Fast Refresh / HMR) uses eval() internally.
+  // 'unsafe-eval' is intentionally dev-only: never added in production.
+  const unsafeEval =
+    process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+
   const csp = `
     default-src 'self';
-    script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://www.youtube.com https://cdn.paddle.com;
+    script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${unsafeEval} https://www.youtube.com https://cdn.paddle.com;
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: blob:;
     font-src 'self';
