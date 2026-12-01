@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 
 // Omniscient Reader's Viewpoint (전지적 독자 시점) — opening line.
 // 마지막 독자 means "the final reader, the one who reached the end" —
@@ -22,6 +22,37 @@ const EXAMPLE = {
   reason:
     "마지막 독자 (last reader) implies finality, not recency — his solitude as a reader is the entire premise. The adapted line makes that solitude the subject, not an afterthought.",
 };
+
+// Deterministic glyph field (no Math.random — avoids hydration mismatch).
+// Each entry: char from the source text + neighbouring vocab, fixed position
+// in % coordinates, font size, animation duration, negative start delay, and
+// opacity (--glyph-op CSS var so the keyframe can reference it).
+const GLYPHS = [
+  { char: "나", x:  8, y: 15, size: 18, dur: 28, delay:   0, op: 0.040 },
+  { char: "는", x: 22, y: 72, size: 24, dur: 32, delay:  -8, op: 0.048 },
+  { char: "그", x: 38, y: 38, size: 14, dur: 25, delay:  -4, op: 0.032 },
+  { char: "소", x: 55, y: 88, size: 20, dur: 36, delay: -12, op: 0.055 },
+  { char: "설", x: 70, y: 25, size: 16, dur: 29, delay:  -6, op: 0.038 },
+  { char: "의", x: 85, y: 60, size: 22, dur: 33, delay: -15, op: 0.045 },
+  { char: "마", x: 15, y: 50, size: 26, dur: 40, delay: -20, op: 0.030 },
+  { char: "지", x: 32, y: 82, size: 12, dur: 22, delay:  -3, op: 0.060 },
+  { char: "막", x: 48, y: 10, size: 30, dur: 45, delay: -18, op: 0.025 },
+  { char: "독", x: 62, y: 45, size: 18, dur: 31, delay:  -9, op: 0.050 },
+  { char: "자", x: 78, y: 70, size: 14, dur: 27, delay:  -5, op: 0.038 },
+  { char: "였", x: 93, y: 32, size: 20, dur: 38, delay: -14, op: 0.055 },
+  { char: "다", x:  5, y: 90, size: 16, dur: 24, delay: -11, op: 0.032 },
+  { char: "번", x: 42, y: 55, size: 24, dur: 35, delay:  -7, op: 0.050 },
+  { char: "역", x: 58, y: 20, size: 28, dur: 42, delay: -22, op: 0.025 },
+  { char: "하", x: 75, y: 85, size: 15, dur: 26, delay:  -2, op: 0.062 },
+  { char: "느", x: 90, y: 48, size: 19, dur: 30, delay: -16, op: 0.040 },
+  { char: "낌", x: 25, y: 35, size: 22, dur: 37, delay: -13, op: 0.048 },
+  { char: "전", x: 50, y: 65, size: 16, dur: 23, delay:  -1, op: 0.035 },
+  { char: "지", x: 10, y: 30, size: 20, dur: 44, delay: -17, op: 0.030 },
+  { char: "적", x: 88, y: 78, size: 13, dur: 33, delay: -10, op: 0.042 },
+  { char: "시", x: 65, y: 55, size: 17, dur: 28, delay:  -4, op: 0.038 },
+  { char: "점", x: 35, y: 20, size: 25, dur: 39, delay: -19, op: 0.028 },
+  { char: "끝", x: 18, y: 68, size: 21, dur: 34, delay:  -8, op: 0.045 },
+] as const;
 
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * Math.max(0, Math.min(1, t));
@@ -54,6 +85,9 @@ export function WritersRoomScroll() {
     EXAMPLE.rewrites.map(() => 0)
   );
   const judgeTriggered = useRef(false);
+
+  // ── Winner shimmer ───────────────────────────────────────────────────────
+  const [shimmerFired, setShimmerFired] = useState(false);
 
   // ── Cursor glow ──────────────────────────────────────────────────────────
   const [glow, setGlow] = useState({ x: 0, y: 0, on: false });
@@ -119,6 +153,15 @@ export function WritersRoomScroll() {
     });
   }, [progress, reduced]);
 
+  // Winner shimmer — fires once when judge mode solidifies
+  useEffect(() => {
+    if (reduced) return;
+    const judgeAlpha = mapRange(progress, 0.62, 0.72);
+    if (judgeAlpha > 0.6 && !shimmerFired) {
+      setShimmerFired(true);
+    }
+  }, [progress, reduced, shimmerFired]);
+
   // Strikethrough — animate all losers when Judge mode unlocks
   useEffect(() => {
     if (reduced) return;
@@ -182,6 +225,27 @@ export function WritersRoomScroll() {
           }}
         />
 
+        {/* ── Drifting glyph field ─────────────────────────────────────── */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden select-none" aria-hidden>
+          {GLYPHS.map((g, i) => (
+            <span
+              key={i}
+              className="absolute font-serif leading-none"
+              style={{
+                left: `${g.x}%`,
+                top:  `${g.y}%`,
+                fontSize: `${g.size}px`,
+                color: "white",
+                ["--glyph-op" as string]: g.op,
+                animation: `${i % 2 === 0 ? "glyph-drift-slow" : "glyph-drift-fast"} ${g.dur}s ease-in-out ${g.delay}s infinite`,
+                opacity: g.op,
+              }}
+            >
+              {g.char}
+            </span>
+          ))}
+        </div>
+
         {/* ── Scroll hint ───────────────────────────────────────────────── */}
         <p
           className="absolute top-8 left-1/2 -translate-x-1/2 text-[11px] tracking-widest uppercase text-white/30 transition-opacity duration-700 pointer-events-none"
@@ -207,10 +271,33 @@ export function WritersRoomScroll() {
             style={{ opacity: origAlpha, transform: `translateY(${lerp(16, 0, origAlpha)}px)` }}
           >
             <p className="text-[10px] tracking-widest uppercase text-white/35 mb-2">{EXAMPLE.lang}</p>
-            <p className="font-serif text-3xl sm:text-4xl text-white leading-snug">
-              {EXAMPLE.original}
-            </p>
-            <p className="mt-2 text-[10px] text-white/22 italic">{EXAMPLE.source}</p>
+            <div className="relative inline-block">
+              <p className="font-serif text-3xl sm:text-4xl text-white leading-snug">
+                {EXAMPLE.original}
+              </p>
+              {/* Ink-stroke underline — draws itself in once origAlpha crosses threshold */}
+              {origAlpha > 0.5 && (
+                <svg
+                  aria-hidden
+                  className="pointer-events-none absolute -bottom-2 left-0 w-full overflow-visible"
+                  viewBox="0 0 300 10"
+                  preserveAspectRatio="none"
+                  height="10"
+                >
+                  <path
+                    d="M2,6 C40,3 90,8 150,5.5 C210,3 260,7.5 298,5"
+                    fill="none"
+                    stroke="rgb(184,86,46)"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    pathLength="200"
+                    className="animate-draw-underline"
+                    style={{ opacity: 0.7 }}
+                  />
+                </svg>
+              )}
+            </div>
+            <p className="mt-3 text-[10px] text-white/22 italic">{EXAMPLE.source}</p>
           </div>
 
           {/* Literal anchor */}
@@ -283,6 +370,21 @@ export function WritersRoomScroll() {
                           width: `${strikeWidths[i]}%`,
                         }}
                       />
+                    )}
+
+                    {/* Winner shimmer sweep */}
+                    {isWinner && shimmerFired && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-0 rounded-lg overflow-hidden"
+                      >
+                        <div
+                          className="absolute inset-y-0 w-1/3 animate-shimmer-sweep"
+                          style={{
+                            background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent)",
+                          }}
+                        />
+                      </div>
                     )}
 
                     {/* Judge score */}

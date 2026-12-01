@@ -96,6 +96,42 @@
   animation: draw-underline 0.8s cubic-bezier(0.65, 0, 0.35, 1) 0.55s both;
 }
 
+/* Individual Korean/CJK glyphs drifting slowly upward in the background
+   of the scroll demo — purely decorative, signals "language" at a glance.
+   Two variants so glyphs at different depths move at different rates. */
+@keyframes glyph-drift-slow {
+  0%   { transform: translateY(0)   rotate(0deg);   opacity: var(--glyph-op, 0.05); }
+  50%  { transform: translateY(-18%) rotate(3deg);  opacity: calc(var(--glyph-op, 0.05) * 1.5); }
+  100% { transform: translateY(-36%) rotate(-2deg); opacity: 0; }
+}
+@keyframes glyph-drift-fast {
+  0%   { transform: translateY(0)   rotate(-2deg);  opacity: var(--glyph-op, 0.05); }
+  60%  { transform: translateY(-24%) rotate(2deg);  opacity: calc(var(--glyph-op, 0.05) * 1.4); }
+  100% { transform: translateY(-44%) rotate(0deg);  opacity: 0; }
+}
+
+/* Shimmer sweep — left-to-right gradient flash used on winner reveal */
+@keyframes shimmer-sweep {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+.animate-shimmer-sweep {
+  animation: shimmer-sweep 0.9s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+/* Loading screen: a glyph pair "transforms" — fade source out, fade
+   target in, slight scale pulse to sell the morph. */
+@keyframes morph-out {
+  0%   { opacity: 1;   transform: scale(1) translateY(0);   filter: blur(0); }
+  40%  { opacity: 0.3; transform: scale(0.9) translateY(-6px); filter: blur(2px); }
+  100% { opacity: 0;   transform: scale(0.8) translateY(-12px); filter: blur(4px); }
+}
+@keyframes morph-in {
+  0%   { opacity: 0;   transform: scale(1.15) translateY(10px); filter: blur(4px); }
+  60%  { opacity: 0.7; transform: scale(1.02) translateY(2px);  filter: blur(1px); }
+  100% { opacity: 1;   transform: scale(1)    translateY(0);    filter: blur(0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up {
     animation: none;
@@ -110,5 +146,8 @@
   .animate-draw-underline {
     animation: none;
     stroke-dashoffset: 0;
+  }
+  .animate-shimmer-sweep {
+    animation: none;
   }
 }
