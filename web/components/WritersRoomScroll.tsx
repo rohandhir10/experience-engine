@@ -14,20 +14,25 @@ import { useEffect, useRef, useState } from "react";
 // Falls back to a static summary at reduced-motion or when the section
 // hasn't been reached yet.
 
+// Omniscient Reader's Viewpoint (전지적 독자 시점) — opening line.
+// 마지막 독자 means "the final reader, the one who reached the end" —
+// not simply "the most recent reader" as a literal English rendering implies.
+// The whole story hinges on him being the ONLY person who ever finished it.
 const EXAMPLE = {
-  original: "दिल है छोटा सा",
-  lang: "Hindi",
-  literal: '"The heart is small."',
+  original: "나는 그 소설의 마지막 독자였다.",
+  source: "Omniscient Reader's Viewpoint",
+  lang: "Korean",
+  literal: '"I was the last reader of that novel."',
   rewrites: [
-    "The heart is a small, quiet thing.",
-    "Small heart — still, it carries the whole weight.",
-    "Hearts don't need to be big to feel everything.",
-    "A small heart. A small, complete world.",
-    "It's small, this heart. It still holds everything.",
+    "Only I ever read it to the end.",
+    "Of everyone who started that story, I alone reached the last page.",
+    "No one else made it to the final word. Just me.",
+    "The novel had one reader who stayed — and that was me.",
+    "That novel had exactly one reader who stayed until the last word.",
   ],
   winnerIdx: 4,
   reason:
-    "Keeps the original's diminutive tenderness while landing the emotional weight without overwriting it.",
+    "마지막 독자 (last reader) implies finality, not recency — his solitude as a reader is the entire premise. The adapted line makes that solitude the subject, not an afterthought.",
 };
 
 function lerp(a: number, b: number, t: number) {
@@ -113,6 +118,7 @@ export function WritersRoomScroll() {
             <p className="font-serif text-3xl sm:text-4xl text-white leading-snug">
               {EXAMPLE.original}
             </p>
+            <p className="mt-2 text-[10px] text-white/22 italic">{EXAMPLE.source}</p>
           </div>
 
           {/* ── Literal anchor ── */}
