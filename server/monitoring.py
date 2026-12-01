@@ -86,15 +86,18 @@ def _scrub_mapping(mapping: dict[str, Any], secret_names: frozenset[str] | None 
 
 
 def scrub_event(event: dict[str, Any], _hint: Any = None) -> dict[str, Any]:
-    """before_send hook: strips credentials, and drops any request body
-    that reached the event despite max_request_body_size="never".
+    """before_send hook: strips credentials, request bodies, and local
+    variable values from every stack frame.
 
-    The body removal is belt-and-braces on purpose. It is the single
-    worst thing that could leak here (a full set of lyrics or a chapter's
-    dialogue), the option that prevents it lives in Sentry's
-    configuration rather than in this file, and an SDK default changing
-    under us is a realistic way for that to silently start happening.
-    Two independent guards is the right ratio for a one-way mistake.
+    Belt-and-braces for each risk category:
+    - Request body: sentry option max_request_body_size="never" is the
+      primary guard; this removes any body that reached the event anyway.
+    - Local variables: sentry-sdk 2.x had include_local_variables=False
+      which was removed in 3.x (locals off by default, but no longer
+      configurable). We strip 'vars' from every frame here as the second
+      independent guard — an SDK update silently re-enabling locals would
+      still be caught.
+    - Credentials: redacts known secret headers and env-var-shaped keys.
     """
     request = event.get("request")
     if isinstance(request, dict):
@@ -109,6 +112,14 @@ def scrub_event(event: dict[str, Any], _hint: Any = None) -> dict[str, Any]:
     extra = event.get("extra")
     if isinstance(extra, dict):
         _scrub_mapping(extra)
+
+    # Strip local variables from every stack frame across every exception.
+    # Runtime user text (lyrics, dialogue) lives in locals one frame inside
+    # the engine - it must never leave this process regardless of what the
+    # SDK default is for the installed version.
+    for exc_val in (event.get("exception") or {}).get("values") or []:
+        for frame in (exc_val.get("stacktrace") or {}).get("frames") or []:
+            frame.pop("vars", None)
 
     return event
 
@@ -150,18 +161,10 @@ def init_error_monitoring() -> bool:
             or os.environ.get("VERCEL_GIT_COMMIT_SHA")
             or None,
             # --- the privacy locks; see this module's docstring ---
-            send_default_pii=False,
+            # send_default_pii removed in sentry-sdk 3.x (false by default)
+            # include_local_variables removed in sentry-sdk 3.x (off by default)
+            # include_source_context removed in sentry-sdk 3.x
             max_request_body_size="never",
-            include_local_variables=False,
-            # Source context (the lines around the failing line) is left
-            # ON deliberately, having been checked rather than assumed:
-            # it carries this repository's own source, never runtime
-            # values, so no amount of user-submitted text can reach it -
-            # and without it a frame is just a file and a line number.
-            # The standing consequence is the one already true of this
-            # codebase anyway: secrets live in environment variables, not
-            # in source, because these lines do leave the building.
-            include_source_context=True,
             before_send=scrub_event,
             # Performance tracing is a separate cost and a separate
             # (larger) data-collection question. Off until someone
