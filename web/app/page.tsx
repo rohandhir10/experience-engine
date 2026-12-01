@@ -8,6 +8,7 @@ import { ScrollReveal } from "@/components/ScrollReveal";
 import { JsonLd } from "@/components/JsonLd";
 import { readMediumPreference, type Medium } from "@/lib/mediumPreference";
 import { FOUNDER_NAME } from "@/lib/seo";
+import { WritersRoomScroll } from "@/components/WritersRoomScroll";
 import { webPageJsonLd, faqPageJsonLd } from "@/lib/schema";
 import { homepageFaqs } from "@/lib/faqs";
 
@@ -147,6 +148,11 @@ export default function Home() {
             })}
           </time>
         </p>
+      </div>
+
+      {/* Full-bleed Writers' Room scroll demo */}
+      <div className="-mx-6 sm:-mx-10 mt-12">
+        <WritersRoomScroll />
       </div>
 
       <div
