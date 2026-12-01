@@ -75,7 +75,7 @@ export default function Home() {
         path: "/",
         name: "Castia — Adapt the feeling, not just the words",
         description:
-          "Castia rewrites song lyrics and comic dialogue across six languages through a three-stage Writers' Room, with every change shipped alongside a plain-language reason.",
+          "Castia rewrites comic dialogue and song lyrics across six languages through a three-stage Writers' Room, with every change shipped alongside a plain-language reason.",
         updatedDate: PAGE_UPDATED_DATE,
       })} />
       <JsonLd data={faqPageJsonLd(HOMEPAGE_FAQS)} />
@@ -120,7 +120,7 @@ export default function Home() {
           className="animate-fade-up mt-4 max-w-md text-[14px] leading-relaxed text-ink/72 dark:text-white/62"
           style={{ animationDelay: "80ms" }}
         >
-          Not a literal translation — a rewrite that still sounds like you.
+          Not a literal translation — a rewrite that still reads like the original.
           Choose what you're adapting below.
         </p>
         {/* A real byline (linking to the one page with a real Person bio -
@@ -160,75 +160,9 @@ export default function Home() {
         style={{ animationDelay: "120ms" }}
       >
         <MediumTile
-          href="/music"
-          title="Music"
-          tagline="Rewrite song lyrics across six languages so they still hit the way the original does."
-          continuing={lastMedium === "music"}
-        >
-          <div className="flex h-full flex-col justify-center gap-3 rounded-lg border border-black/[0.10] bg-black/[0.015] p-5 dark:border-white/10 dark:bg-white/[0.03]">
-            {/* Singer character + lyric hover */}
-            <div className="flex items-start gap-3">
-              {/* Minimal singer figure: microphone + musical notes */}
-              <svg viewBox="0 0 36 52" width="36" height="52" fill="none" aria-hidden className="shrink-0 mt-0.5 opacity-55 dark:opacity-45">
-                {/* Head */}
-                <ellipse cx="18" cy="8" rx="6.5" ry="7" stroke="currentColor" strokeWidth="1.3"/>
-                {/* Hair */}
-                <path d="M11.5 7 Q12 2 18 1 Q24 2 24.5 7" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.1"/>
-                {/* Eyes */}
-                <circle cx="15.5" cy="8" r="1.1" fill="currentColor" fillOpacity="0.7"/>
-                <circle cx="20.5" cy="8" r="1.1" fill="currentColor" fillOpacity="0.7"/>
-                {/* Mouth open — singing */}
-                <path d="M15.5 12.5 Q18 15 20.5 12.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/>
-                {/* Neck */}
-                <rect x="16" y="15" width="4" height="4" rx="1.5" stroke="currentColor" strokeWidth="1" fillOpacity="0"/>
-                {/* Body */}
-                <path d="M11 20 Q18 24 25 20 Q28 30 27 40" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                <path d="M11 20 Q8 30 9 40" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                {/* Arms: left holds mic, right raised */}
-                <path d="M11 23 Q6 28 5 34" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                {/* Microphone */}
-                <rect x="2.5" y="33" width="5" height="8" rx="2.5" stroke="currentColor" strokeWidth="1.2" fillOpacity="0"/>
-                <circle cx="5" cy="33" r="2.5" stroke="currentColor" strokeWidth="1.2" fillOpacity="0.1" fill="currentColor"/>
-                {/* Right arm raised */}
-                <path d="M25 23 Q29 19 31 15" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                {/* Musical notes floating up */}
-                <text x="28" y="14" fontSize="7" fill="currentColor" fillOpacity="0.45" fontFamily="serif">♪</text>
-                <text x="22" y="10" fontSize="5.5" fill="currentColor" fillOpacity="0.3" fontFamily="serif">♩</text>
-                <text x="32" y="22" fontSize="6" fill="currentColor" fillOpacity="0.25" fontFamily="serif">♫</text>
-                {/* Legs */}
-                <path d="M13 40 Q12 46 11 50" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                <path d="M23 40 Q24 46 25 50" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-              </svg>
-              <div className="flex-1 flex flex-col gap-2.5">
-                {/* Hovering crossfades the literal reading into the adapted
-                    line - a real, small demonstration of the mechanism
-                    itself, not decoration for its own sake. */}
-                <div className="flex items-center gap-2 rounded-lg border border-black/[0.10] bg-black/[0.015] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 fill-ink/30 dark:fill-white/30">
-                    <path d="M9 18V5l12-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zm12-2a3 3 0 11-6 0 3 3 0 016 0z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                  </svg>
-                  <span className="relative flex-1 overflow-hidden">
-                    <span className="block truncate text-[11px] text-ink/75 transition-opacity duration-300 group-hover:opacity-0 dark:text-white/68">
-                      Tera hone laga hoon…
-                    </span>
-                    <span className="absolute inset-0 block truncate text-[11px] text-accent opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                      Slowly, I&apos;m becoming yours
-                    </span>
-                  </span>
-                </div>
-                <p className="text-[11.5px] leading-relaxed text-ink/65 dark:text-white/58">
-                  Paste a lyric or import a YouTube link — see the literal
-                  reading, the adapted line, and why it changed, side by side.
-                </p>
-              </div>
-            </div>
-          </div>
-        </MediumTile>
-
-        <MediumTile
           href="/comics"
           title="Webtoons"
-          tagline="Adapt comic and webtoon dialogue, panel by panel."
+          tagline="Adapt manga and webtoon dialogue, panel by panel, with every character keeping their own voice."
           continuing={lastMedium === "webtoons"}
         >
           <div className="flex h-full flex-col justify-center gap-3 rounded-lg border border-black/[0.10] bg-black/[0.015] p-5 dark:border-white/10 dark:bg-white/[0.03]">
@@ -290,6 +224,56 @@ export default function Home() {
             </div>
           </div>
         </MediumTile>
+
+        <MediumTile
+          href="/music"
+          title="Music"
+          tagline="Rewrite song lyrics across six languages so they still hit the way the original does."
+          continuing={lastMedium === "music"}
+        >
+          <div className="flex h-full flex-col justify-center gap-3 rounded-lg border border-black/[0.10] bg-black/[0.015] p-5 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="flex items-start gap-3">
+              <svg viewBox="0 0 36 52" width="36" height="52" fill="none" aria-hidden className="shrink-0 mt-0.5 opacity-55 dark:opacity-45">
+                <ellipse cx="18" cy="8" rx="6.5" ry="7" stroke="currentColor" strokeWidth="1.3"/>
+                <path d="M11.5 7 Q12 2 18 1 Q24 2 24.5 7" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.1"/>
+                <circle cx="15.5" cy="8" r="1.1" fill="currentColor" fillOpacity="0.7"/>
+                <circle cx="20.5" cy="8" r="1.1" fill="currentColor" fillOpacity="0.7"/>
+                <path d="M15.5 12.5 Q18 15 20.5 12.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/>
+                <rect x="16" y="15" width="4" height="4" rx="1.5" stroke="currentColor" strokeWidth="1" fillOpacity="0"/>
+                <path d="M11 20 Q18 24 25 20 Q28 30 27 40" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                <path d="M11 20 Q8 30 9 40" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                <path d="M11 23 Q6 28 5 34" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                <rect x="2.5" y="33" width="5" height="8" rx="2.5" stroke="currentColor" strokeWidth="1.2" fillOpacity="0"/>
+                <circle cx="5" cy="33" r="2.5" stroke="currentColor" strokeWidth="1.2" fillOpacity="0.1" fill="currentColor"/>
+                <path d="M25 23 Q29 19 31 15" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                <text x="28" y="14" fontSize="7" fill="currentColor" fillOpacity="0.45" fontFamily="serif">♪</text>
+                <text x="22" y="10" fontSize="5.5" fill="currentColor" fillOpacity="0.3" fontFamily="serif">♩</text>
+                <text x="32" y="22" fontSize="6" fill="currentColor" fillOpacity="0.25" fontFamily="serif">♫</text>
+                <path d="M13 40 Q12 46 11 50" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+                <path d="M23 40 Q24 46 25 50" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+              </svg>
+              <div className="flex-1 flex flex-col gap-2.5">
+                <div className="flex items-center gap-2 rounded-lg border border-black/[0.10] bg-black/[0.015] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 fill-ink/30 dark:fill-white/30">
+                    <path d="M9 18V5l12-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zm12-2a3 3 0 11-6 0 3 3 0 016 0z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                  </svg>
+                  <span className="relative flex-1 overflow-hidden">
+                    <span className="block truncate text-[11px] text-ink/75 transition-opacity duration-300 group-hover:opacity-0 dark:text-white/68">
+                      Tera hone laga hoon…
+                    </span>
+                    <span className="absolute inset-0 block truncate text-[11px] text-accent opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                      Slowly, I&apos;m becoming yours
+                    </span>
+                  </span>
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-ink/65 dark:text-white/58">
+                  Paste a lyric or import a YouTube link — see the literal
+                  reading, the adapted line, and why it changed, side by side.
+                </p>
+              </div>
+            </div>
+          </div>
+        </MediumTile>
       </div>
 
       <ScrollReveal className="mx-auto mt-20 w-full max-w-3xl border-t border-black/[0.10] pt-16 dark:border-white/[0.10] sm:mt-24 sm:pt-20">
@@ -336,7 +320,7 @@ export default function Home() {
             href="/s/demo"
             className="text-[13px] text-ink/80 underline decoration-ink/25 underline-offset-4 transition hover:text-ink dark:text-white/78 dark:decoration-white/25 dark:hover:text-white"
           >
-            See a real song result, line by line →
+            See a real adaptation in practice →
           </Link>
         </p>
 

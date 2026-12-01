@@ -123,7 +123,7 @@ export function SiteHeader({
             // to the music tool instead. On webtoons, the upload area is
             // already the first thing on the page, so this just points
             // back at it rather than away from it.
-            href={active === "webtoons" ? "/comics" : "/music#lyrics"}
+            href={active === "music" ? "/music#lyrics" : "/comics"}
             // Accent, not the neutral ink/paper pairing every other button
             // on the page uses - this is the one link in the header meant
             // to pull the eye, and up to now it looked identical in weight
