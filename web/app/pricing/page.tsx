@@ -157,14 +157,12 @@ export default function PricingPage() {
             How credits work
           </h2>
           <p className="mt-3 max-w-prose text-[14px] leading-relaxed text-ink/78 dark:text-ink-dark/78">
-            One credit is one unit of adaptation work. A typical song
-            (~6 sections) runs about {SONG_CREDITS} credits. A typical
+            One credit is one unit of adaptation work. A typical
             manga/webtoon page (~5 panels, including the OCR and redraw
-            pass) runs about {PAGE_CREDITS} credits - typically around
+            pass) runs about {PAGE_CREDITS} credits — typically around
             $3.50/page at Starter-pack rates, though a very dense page or
             one that needs the hosted redraw service can run higher, and a
-            sparse one can run lower. Music and comics draw from the same
-            credit balance.
+            sparse one can run lower.
           </p>
           <p className="mt-3 max-w-prose text-[14px] leading-relaxed text-ink/78 dark:text-ink-dark/78">
             For comparison: professional manga localization freelancers
@@ -201,8 +199,7 @@ export default function PricingPage() {
                   {pack.blurb}
                 </p>
                 <p className="mt-4 text-[12px] leading-relaxed text-ink/62 dark:text-ink-dark/62">
-                  ~${perSong(pack.price, pack.credits)}/song · ~$
-                  {perPage(pack.price, pack.credits)}/page
+                  ~${perPage(pack.price, pack.credits)}/page
                 </p>
                 <div className="mt-6">
                   <BuyButton priceId={pack.priceId} label={`Buy ${pack.name}`} />
@@ -237,8 +234,7 @@ export default function PricingPage() {
               {SUBSCRIPTION.blurb}
             </p>
             <p className="mt-4 text-[12px] leading-relaxed text-ink/62 dark:text-ink-dark/62">
-              ~${perSong(SUBSCRIPTION.price, SUBSCRIPTION.credits)}/song · ~$
-              {perPage(SUBSCRIPTION.price, SUBSCRIPTION.credits)}/page
+              ~${perPage(SUBSCRIPTION.price, SUBSCRIPTION.credits)}/page
             </p>
             <div className="mt-6">
               <BuyButton priceId={SUBSCRIPTION.priceId} label="Subscribe" />
