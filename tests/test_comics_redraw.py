@@ -948,29 +948,29 @@ def test_redraw_panel_dialogue_kind_routes_to_dialogue_renderer(monkeypatch):
     assert Image.open(io.BytesIO(result_bytes)).size == (300, 150)
 
 
-def test_build_region_mask_with_geometries_uses_shaped_mask():
-    """When geometries are provided, build_region_mask delegates to
-    build_shaped_mask, which uses ellipses for oval bubbles."""
+def test_build_region_mask_always_uses_rectangular_mask():
+    """build_region_mask always uses the rectangular build_mask regardless of
+    bubble geometry. Elliptical masks cause the inpainter to propagate inward
+    from the dark outline pixels, producing a dark lens artifact."""
     import engine.comics_redraw as comics_redraw
     import engine.comics_inpaint as comics_inpaint
     from engine.comics_bubble import BubbleGeometry
-
-    shaped_calls = []
-    real_shaped = comics_inpaint.build_shaped_mask
-
-    def spy_shaped(size, boxes, shapes=None):
-        shaped_calls.append(shapes)
-        return real_shaped(size, boxes, shapes)
-
     import unittest.mock as mock
 
-    with mock.patch.object(comics_inpaint, "build_shaped_mask", side_effect=spy_shaped):
+    build_mask_calls = []
+    real_mask = comics_inpaint.build_mask
+
+    def spy_mask(size, boxes):
+        build_mask_calls.append(len(boxes))
+        return real_mask(size, boxes)
+
+    with mock.patch.object(comics_inpaint, "build_mask", side_effect=spy_mask):
         geom = BubbleGeometry(shape="oval", usable_rect=(10, 10, 90, 90), confidence=0.8)
         bbox = {"x": 10, "y": 10, "width": 80, "height": 80}
+        # Even with an "oval" geometry, must still use rectangular mask
         comics_redraw.build_region_mask((200, 200), [bbox], geometries=[geom])
 
-    assert len(shaped_calls) == 1
-    assert shaped_calls[0] == ["oval"]
+    assert build_mask_calls == [1]
 
 
 def test_build_region_mask_without_geometries_uses_rectangular_mask():
@@ -991,6 +991,47 @@ def test_build_region_mask_without_geometries_uses_rectangular_mask():
         comics_redraw.build_region_mask((200, 200), [bbox], geometries=None)
 
     assert build_mask_calls == [1]
+
+
+def test_readable_color_substitutes_white_on_light_background():
+    """White text on a beige background (dark-bubble inpaint artifact) must
+    get a dark fallback."""
+    from engine.comics_redraw import _readable_color
+
+    white_text = (245, 245, 245)
+    beige_bg = (245, 240, 230)
+    result = _readable_color(white_text, beige_bg)
+    r, g, b = result
+    assert r < 128 and g < 128 and b < 128, f"Expected dark fallback, got {result}"
+
+
+def test_readable_color_keeps_dark_text_on_light_background():
+    """Dark text on a white background has sufficient contrast — no substitution."""
+    from engine.comics_redraw import _readable_color
+
+    dark_text = (20, 20, 20)
+    white_bg = (255, 255, 255)
+    result = _readable_color(dark_text, white_bg)
+    assert result == dark_text
+
+
+def test_readable_color_substitutes_dark_text_on_dark_background():
+    """Dark text on a dark background is unreadable — must substitute a light color."""
+    from engine.comics_redraw import _readable_color
+
+    dark_text = (20, 20, 20)
+    dark_bg = (30, 30, 30)
+    result = _readable_color(dark_text, dark_bg)
+    r, g, b = result
+    assert r > 128 and g > 128 and b > 128, f"Expected light fallback, got {result}"
+
+
+def test_wcag_contrast_known_pair():
+    """Black on white must be ~21:1."""
+    from engine.comics_redraw import _wcag_contrast
+
+    ratio = _wcag_contrast((0, 0, 0), (255, 255, 255))
+    assert abs(ratio - 21.0) < 0.5
 
 
 def test_draw_text_in_region_uses_usable_rect_when_provided(monkeypatch):

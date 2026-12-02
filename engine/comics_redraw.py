@@ -437,25 +437,24 @@ def build_region_mask(
     reconstructs partly from the first pass's own synthetic pixels
     instead of from real artwork.
 
-    When `geometries` are provided, oval/thought/irregular bubbles get an
-    elliptical mask instead of a rectangular one. This preserves the bubble
-    border at the corners — a rectangular mask erases into those corners
-    and leaves a visible seam after reconstruction.
+    `geometries` is accepted for forward compatibility but NOT used to
+    shape the mask — always rectangular. Elliptical masks were tried to
+    preserve oval bubble borders at corners, but they caused Telea to
+    propagate inward from the dark outline pixels, producing a dark lens
+    artifact rather than the expected background reconstruction. Geometry
+    detection still runs for typesetting (usable_rect) but not for the
+    inpaint mask shape.
     """
     clamped = [
         _clamp_bbox(bbox, image_size, padding=comics_inpaint.MASK_PADDING_PX)
         for bbox in bboxes
     ]
-    if geometries is not None:
-        shapes = [g.shape for g in geometries]
-        return comics_inpaint.build_shaped_mask(image_size, clamped, shapes)
     return comics_inpaint.build_mask(image_size, clamped)
 
 
 def _inpaint_regions(
     image: Image.Image,
     bboxes: list[dict],
-    geometries: list[comics_bubble.BubbleGeometry] | None = None,
 ) -> tuple[Image.Image, str]:
     """Erases every region, via the configured inpainter.
 
@@ -465,8 +464,68 @@ def _inpaint_regions(
     reports that upward rather than letting a silent quality difference
     look identical to a real reconstruction.
     """
-    mask = build_region_mask(image.size, bboxes, geometries)
+    mask = build_region_mask(image.size, bboxes)
     return comics_inpaint.inpaint_with_fallback(image, mask)
+
+
+def _relative_luminance(color: tuple[int, int, int]) -> float:
+    """WCAG 2.1 relative luminance of an sRGB color (0.0–1.0)."""
+    def ch(x: int) -> float:
+        v = x / 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(color[0]) + 0.7152 * ch(color[1]) + 0.0722 * ch(color[2])
+
+
+def _wcag_contrast(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
+    """WCAG 2.1 contrast ratio between two sRGB colors (range 1.0–21.0)."""
+    l1, l2 = _relative_luminance(c1), _relative_luminance(c2)
+    brighter, darker = max(l1, l2), min(l1, l2)
+    return (brighter + 0.05) / (darker + 0.05)
+
+
+def _readable_color(
+    detected: tuple[int, int, int],
+    background: tuple[int, int, int],
+    min_ratio: float = 3.0,
+) -> tuple[int, int, int]:
+    """Returns `detected` when its WCAG contrast against `background` meets
+    `min_ratio`; otherwise substitutes black or white — whichever gives
+    higher contrast. min_ratio=3.0 is a practical floor: WCAG AA requires
+    4.5:1 for body text, but comic lettering is large and bold so 3.0 is
+    a reasonable minimum.
+
+    Primary case guarded: a dark bubble whose white text was correctly
+    detected, but inpainting replaced the dark fill with the lighter
+    page background — white text on a beige/white area is nearly
+    invisible. Rather than blindly reusing the detected color, we check
+    whether it is still legible post-inpaint and substitute if not.
+    """
+    if _wcag_contrast(detected, background) >= min_ratio:
+        return detected
+    bg_lum = _relative_luminance(background)
+    return (0, 0, 0) if bg_lum > 0.179 else (255, 255, 255)
+
+
+def _inpainted_background_color(
+    image: Image.Image, bbox: dict
+) -> tuple[int, int, int]:
+    """Median pixel color of a region in the already-inpainted image.
+    Median is robust to residual antialiasing edge pixels that may remain
+    at the mask boundary after reconstruction. Must be called AFTER
+    _inpaint_regions has erased the original text.
+    """
+    try:
+        left, top, right, bottom = _clamp_bbox(bbox, image.size)
+    except RedrawError:
+        return (255, 255, 255)
+    crop = np.asarray(image.crop((left, top, right, bottom)))
+    if crop.size == 0:
+        return (255, 255, 255)
+    return (
+        int(np.median(crop[:, :, 0])),
+        int(np.median(crop[:, :, 1])),
+        int(np.median(crop[:, :, 2])),
+    )
 
 
 _EMPHASIS_RE = re.compile(r"\*\*(.+?)\*\*")
@@ -810,16 +869,24 @@ def redraw_panel(image_bytes: bytes, regions: list[dict], default_font: str | No
         _estimate_text_boldness(image, r["bbox"], r.get("font") or default_font) for r in regions
     ]
 
-    # Detect bubble geometry for each region. Used for two purposes:
-    # 1. Shaped inpainting masks (elliptical for oval bubbles, preserving
-    #    the border rather than erasing into it).
-    # 2. Accurate typesetting area — text placed at the OCR bbox edge
-    #    overlaps the border; the detected interior avoids this.
+    # Detect bubble geometry for typesetting: text placed at the raw OCR
+    # bbox edge overlaps the bubble border; the detected interior avoids
+    # this. Geometry is NOT used to shape the inpaint mask (always
+    # rectangular) — see build_region_mask's docstring for why.
     geometries = [comics_bubble.detect_bubble_geometry(image, bbox) for bbox in bboxes]
 
-    inpainted, _method = _inpaint_regions(image, bboxes, geometries)
+    inpainted, _method = _inpaint_regions(image, bboxes)
 
-    for region, color, is_bold, geom in zip(regions, text_colors, text_boldness, geometries):
+    # After inpainting, verify each text color remains readable against the
+    # reconstructed background. A dark bubble's white text becomes nearly
+    # invisible when inpainting replaces the dark fill with the light page
+    # background — check and substitute if needed.
+    safe_colors = [
+        _readable_color(color, _inpainted_background_color(inpainted, bbox))
+        for color, bbox in zip(text_colors, bboxes)
+    ]
+
+    for region, color, is_bold, geom in zip(regions, safe_colors, text_boldness, geometries):
         chosen_font = region.get("font") or default_font
         bold_font_path = _resolve_bold_font_path(chosen_font)
         font_path = bold_font_path if is_bold else _resolve_font_path(chosen_font)
@@ -867,9 +934,14 @@ def redraw_panel_detailed(
     ]
 
     geometries = [comics_bubble.detect_bubble_geometry(image, bbox) for bbox in bboxes]
-    inpainted, method = _inpaint_regions(image, bboxes, geometries)
+    inpainted, method = _inpaint_regions(image, bboxes)
 
-    for region, color, is_bold, geom in zip(regions, text_colors, text_boldness, geometries):
+    safe_colors = [
+        _readable_color(color, _inpainted_background_color(inpainted, bbox))
+        for color, bbox in zip(text_colors, bboxes)
+    ]
+
+    for region, color, is_bold, geom in zip(regions, safe_colors, text_boldness, geometries):
         chosen_font = region.get("font") or default_font
         bold_font_path = _resolve_bold_font_path(chosen_font)
         font_path = bold_font_path if is_bold else _resolve_font_path(chosen_font)
