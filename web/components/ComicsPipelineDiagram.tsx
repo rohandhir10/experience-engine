@@ -51,7 +51,7 @@ const STAGES: { title: string; description: string; Icon: () => JSX.Element }[] 
   { title: "Panel upload", description: "One image per panel, in reading order", Icon: UploadIcon },
   { title: "OCR", description: "Google Cloud Vision reads each bubble's text and position", Icon: EyeIcon },
   { title: "Chapter DNA", description: "Genre, tone, and cast profile for the whole chapter", Icon: SlidersIcon },
-  { title: "Writers' Room", description: "The same Translator → Adapter → Judge pipeline as music", Icon: PenIcon },
+  { title: "Writers' Room", description: "The same Translator → Adapter → Judge pipeline, per bubble", Icon: PenIcon },
   { title: "Adapted script", description: "Literal, adapted line, and why — per panel", Icon: CheckIcon },
 ];
 
