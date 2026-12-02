@@ -61,7 +61,7 @@ export const FAQS: Faq[] = [
   },
   {
     category: "Technical",
-    question: "What happens to the lyrics or dialogue I submit?",
+    question: "What happens to the dialogue I submit?",
     answer:
       "Results are cached on the server, addressed by the content itself, so re-submitting the same panels doesn't re-run the pipeline. If you're signed in and save a result, it's linked to your account so you can find it again; if you're not signed in, nothing is tied to an identity.",
   },

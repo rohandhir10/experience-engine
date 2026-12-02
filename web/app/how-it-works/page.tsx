@@ -123,10 +123,10 @@ export default function HowItWorksPage() {
               One wins, and it has to say why.
             </h1>
             <p className="mt-4 max-w-prose text-[15px] leading-relaxed text-ink/78 dark:text-ink-dark/78">
-              Every line — whether it's a comic panel's dialogue or a song
-              lyric — goes through the same three-stage pipeline below, and
-              every departure from a literal translation ships with a
-              plain-language reason instead of a silent rewrite.
+              Every line of manga or webtoon dialogue goes through the same
+              three-stage pipeline below, and every departure from a literal
+              translation ships with a plain-language reason instead of a
+              silent rewrite.
             </p>
           </div>
           <CandidateDiagram />
