@@ -403,10 +403,8 @@ SPECIALIST_AGENTS = ("cultural_historian", "native_speaker", "psychologist")
 # license to invent they get.
 ADAPTATION_PHILOSOPHIES = (
     "maximum_fidelity",
-    "native_english_lyricist",
-    "performance_first",
+    "native_target_language",
     "emotion_first",
-    "genre_first",
 )
 
 

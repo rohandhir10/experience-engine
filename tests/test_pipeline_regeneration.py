@@ -33,10 +33,8 @@ PRESERVED_REPEAT_LINE = "hold me tight\nnever let me go\nhold on tight\ndon't le
 
 _PHILOSOPHIES = [
     "maximum_fidelity",
-    "native_english_lyricist",
-    "performance_first",
+    "native_target_language",
     "emotion_first",
-    "genre_first",
 ]
 
 
@@ -54,10 +52,10 @@ def _candidates(text: str) -> list[dict]:
 
 
 class FakeClientAllCandidatesDropTheRepeat:
-    """Every one of the 5 initial Creative Adapter candidates drops the
+    """Every one of the 3 initial Creative Adapter candidates drops the
     anchor's repeated couplet down to one occurrence; the Judge ships one
     of them as-is (a real Law 3 (repetition) violation). On corrective
-    regeneration, the fake Creative Adapter call returns 5 candidates
+    regeneration, the fake Creative Adapter call returns 3 candidates
     that all DO preserve the repeat, and the fake Judge picks a
     preserving one this time.
     """
@@ -195,7 +193,7 @@ def _section_with(anchor: str, creative_texts: list[str]):
 
 
 def test_collapse_escalation_fires_when_every_candidate_is_prose():
-    section = _section_with(_LYRIC_ANCHOR, [_PROSE_COLLAPSE] * 5)
+    section = _section_with(_LYRIC_ANCHOR, [_PROSE_COLLAPSE] * 3)
     assert _all_creative_candidates_collapse_structure(section)
 
 
@@ -205,7 +203,7 @@ def test_collapse_escalation_does_not_fire_when_one_candidate_keeps_the_lines():
     wasted spend.
     """
     section = _section_with(
-        _LYRIC_ANCHOR, [_PROSE_COLLAPSE] * 4 + [_LYRIC_ANCHOR]
+        _LYRIC_ANCHOR, [_PROSE_COLLAPSE] * 2 + [_LYRIC_ANCHOR]
     )
     assert not _all_creative_candidates_collapse_structure(section)
 

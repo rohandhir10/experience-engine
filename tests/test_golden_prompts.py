@@ -285,8 +285,8 @@ def _v1_prompts() -> dict[str, tuple[str, str]]:
 EXPECTED_HASHES = {
     "song_dna": "a801b39c3ce19679",
     "generation_translator": "b0632fd76613a7ba",
-    "creative_adapter": "60d65edb0a025127",
-    "judge_triage": "a73f58003a532894",
+    "creative_adapter": "9ae1360f277f9984",
+    "judge_triage": "d027fbd1e0aeb3db",
     "judge_final": "7bdb60f54ec1cc9c",
     "diagnosis_native_speaker": "9452b56158c2d859",
 }

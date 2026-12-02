@@ -1,6 +1,6 @@
 """Runs the V1 minimal Writers' Room (docs/WRITERS_ROOM_V1.md) for one
 section: Translator produces one literal-anchor candidate, Creative Adapter
-produces exactly 5 candidates - one per adaptation philosophy (§9, "Burden
+produces exactly 3 candidates - one per adaptation philosophy (§9, "Burden
 of Change") - the Judge triages using free routing signals plus its own
 burden-of-change read of all of them, and only the specialists the Judge
 actually asks for are invoked before a final ruling.
@@ -8,7 +8,7 @@ actually asks for are invoked before a final ruling.
 Best case: 3 LLM calls (2 generate + 1 judge-rules-immediately).
 Worst case: ~6-7 calls (2 generate + 1 judge-triage + up to 3 specialists +
 1 judge-final) — the call count doesn't change with candidate count, since
-Creative Adapter still returns all 5 candidates from a single call.
+Creative Adapter still returns all 3 candidates from a single call.
 """
 from __future__ import annotations
 
@@ -164,7 +164,7 @@ def _generate(
     data = client.complete_json(
         system,
         user,
-        max_tokens=_content_max_tokens(source_text, num_outputs=5, overhead_per_output=200),
+        max_tokens=_content_max_tokens(source_text, num_outputs=3, overhead_per_output=200),
         stage="creative_adapter",
     )
     for item in data.get("candidates", []):
@@ -454,7 +454,7 @@ def regenerate_creative_adapter_candidates(
     own repetition instruction), so the problem is isolated to the
     Creative Adapter's candidates.
 
-    Returns a fresh set of 5 candidates only; the caller (engine/
+    Returns a fresh set of 3 candidates only; the caller (engine/
     pipeline.py) combines these with the existing Translator candidate
     and re-judges the combined pool via judge_candidates. Bounded to
     exactly one regeneration call per flagged section by the caller,
@@ -470,15 +470,15 @@ def regenerate_creative_adapter_candidates(
         "source actually has — not a stylistic note, a specific violation "
         "of constraint #7 above:\n\n"
         + feedback
-        + "\n\nProduce a fresh set of 5 candidates that all preserve this "
+        + "\n\nProduce a fresh set of 3 candidates that all preserve this "
         "repeat at the source's own count. This is not a request for more "
-        "variety — every one of the 5 must fix this specific failure, not "
+        "variety — every one of the 3 must fix this specific failure, not "
         "just one or two of them."
     )
     data = client.complete_json(
         system,
         corrective_user,
-        max_tokens=_content_max_tokens(source_text, num_outputs=5, overhead_per_output=200),
+        max_tokens=_content_max_tokens(source_text, num_outputs=3, overhead_per_output=200),
         stage="creative_adapter_regeneration",
     )
     candidates: list[Candidate] = []

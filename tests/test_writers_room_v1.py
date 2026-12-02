@@ -133,14 +133,7 @@ FIVE_PHILOSOPHY_CANDIDATES = [
     },
     {
         "text": "I keep it locked, the way you'd write a songwriter's line.",
-        "philosophy": "native_english_lyricist",
-        "leans_into": "guarded attachment",
-        "confidence": 0.85,
-        "uncertainty_type": "none",
-    },
-    {
-        "text": "The drawer stays locked. It always has.",
-        "philosophy": "performance_first",
+        "philosophy": "native_target_language",
         "leans_into": "guarded attachment",
         "confidence": 0.85,
         "uncertainty_type": "none",
@@ -148,13 +141,6 @@ FIVE_PHILOSOPHY_CANDIDATES = [
     {
         "text": "Locked, still — the way you kept it.",
         "philosophy": "emotion_first",
-        "leans_into": "guarded attachment",
-        "confidence": 0.8,
-        "uncertainty_type": "none",
-    },
-    {
-        "text": "I keep the drawer locked, plain and simple.",
-        "philosophy": "genre_first",
         "leans_into": "guarded attachment",
         "confidence": 0.8,
         "uncertainty_type": "none",
@@ -220,8 +206,8 @@ def test_v1_rules_immediately_with_three_calls():
     result = run_engine(song, client=client, room_version="v1")
 
     section_result = result.section_results[0]
-    # 1 translator + 5 creative_adapter candidates (one per philosophy).
-    assert len(section_result.candidates) == 6
+    # 1 translator + 3 creative_adapter candidates (one per philosophy).
+    assert len(section_result.candidates) == 4
     assert section_result.specialists_invoked == []
     assert section_result.ruling.final_line == READY_LINE
     assert len(section_result.ruling.dimension_scores) == 5
@@ -302,9 +288,9 @@ def test_v1_invokes_specialist_when_judge_requests_it():
 
     section_result = result.section_results[0]
     assert section_result.specialists_invoked == ["psychologist"]
-    # 1 translator + 5 creative_adapter candidates = 6, one critique each.
-    assert len(section_result.candidates) == 6
-    assert len(section_result.specialist_critiques) == 6
+    # 1 translator + 3 creative_adapter candidates = 4, one critique each.
+    assert len(section_result.candidates) == 4
+    assert len(section_result.specialist_critiques) == 4
     assert section_result.ruling.final_line == SPECIALIST_LINE
     assert section_result.ruling.specialists_invoked == ["psychologist"]
     assert len(section_result.ruling.deviations) == 1

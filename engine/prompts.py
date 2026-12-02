@@ -443,7 +443,7 @@ AGENT_BRIEFS: dict[str, str] = {
         "elegiac, playful. If you genuinely don't know {target_language}'s "
         "own equivalent tradition for this register, say so in your "
         "confidence score rather than guessing at one.\n\n"
-        "Generate exactly 5 candidates — one for each of these adaptation "
+        "Generate exactly 3 candidates — one for each of these adaptation "
         "philosophies. Every philosophy is still fully bound by the burden "
         "of change and all eight constraints above; they differ in which "
         "fidelity-compatible dimension they prioritize when a real tradeoff "
@@ -452,16 +452,12 @@ AGENT_BRIEFS: dict[str, str] = {
         "real {target_language}. The floor, made presentable — minimal "
         "deviation from a plain reading, justified only by what "
         "{target_language} grammar requires.\n"
-        "- native_english_lyricist: reads exactly like something a songwriter "
+        "- native_target_language: reads exactly like something a writer "
         "in this genre would write from scratch in {target_language}, still "
         "bound by every constraint above — natural idiom, not invented "
         "content.\n"
-        "- performance_first: prioritizes how it lands sung — breath, hook, "
-        "momentum — among options that are otherwise equally faithful.\n"
         "- emotion_first: prioritizes landing the SOURCE'S OWN emotional beat "
-        "with maximum precision — not more intensely, more precisely.\n"
-        "- genre_first: prioritizes matching the Song DNA's genre/style "
-        "conventions as closely as possible within the same constraints.\n\n"
+        "with maximum precision — not more intensely, more precisely.\n\n"
         "If two philosophies would converge on the same wording for this "
         "specific line, say so honestly rather than inventing an artificial "
         "difference — do not manufacture variety the source doesn't support.\n\n"
@@ -831,7 +827,7 @@ def creative_adapter_prompt(
     voice: str | None = None,
     profile: LanguageProfile | None = None,
 ) -> tuple[str, str]:
-    """The Creative Adapter's call, producing exactly 5 candidates — one per
+    """The Creative Adapter's call, producing exactly 3 candidates — one per
     named adaptation philosophy — in one shot (docs/WRITERS_ROOM_V1.md §9,
     "Burden of Change"). Philosophies differ in which fidelity-compatible
     dimension they prioritize, never in how much license to invent.
@@ -840,13 +836,13 @@ def creative_adapter_prompt(
         agent_brief("creative_adapter", target_language)
         + (profile.anchor_block() if profile else "")
         + "\n\nRespond with ONLY a JSON object: {\"candidates\": [{\"text\": "
-        'str, "philosophy": "maximum_fidelity"|"native_english_lyricist"|'
-        '"performance_first"|"emotion_first"|"genre_first", "leans_into": '
+        'str, "philosophy": "maximum_fidelity"|"native_target_language"|'
+        '"emotion_first", "leans_into": '
         'str, "confidence": float (0-1, how confident you are this candidate '
         "stayed within every constraint), \"uncertainty_type\": "
         '"cultural"|"authenticity"|"emotional"|"none" (if confidence is below '
         "0.7, name what kind of uncertainty is driving it; \"none\" if "
-        "you're confident)}, ... exactly 5 items, one per philosophy, in "
+        "you're confident)}, ... exactly 3 items, one per philosophy, in "
         "the order listed above]}."
     )
     user = (
@@ -856,7 +852,7 @@ def creative_adapter_prompt(
         + _voice_line(voice)
         + f"Song DNA context:\n{_song_dna_context(dna, section_name)}\n\n"
         f"{room_memory.summary_for_prompt()}\n\n"
-        "Give your 5 candidates now, one per philosophy."
+        "Give your 3 candidates now, one per philosophy."
     )
     return system, user
 
@@ -1094,7 +1090,7 @@ def judge_triage_prompt(
 ) -> tuple[str, str]:
     system = (
         "You are the Judge, running the minimal V1 room. You have a "
-        "Translator's literal anchor plus 5 candidates from the Creative "
+        "Translator's literal anchor plus 3 candidates from the Creative "
         "Adapter, one per adaptation philosophy. Each candidate's "
         "syllable_count below is computed deterministically (a real G2P/"
         "dictionary-based count, not a model guess) — use it as actual "

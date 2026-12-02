@@ -837,7 +837,9 @@ def test_comics_redraw_endpoint_rejects_an_unknown_per_region_font():
     assert "totally-made-up" in exc_info.value.detail
 
 
-def test_comics_redraw_endpoint_rejects_an_sfx_region():
+def test_comics_redraw_endpoint_accepts_an_sfx_region():
+    # SFX bubbles are now translated by translate_sfx() and their text is
+    # redrawn back in - only "background" (decorative art text) stays unsafe.
     regions = json.dumps(
         [
             {
@@ -847,12 +849,13 @@ def test_comics_redraw_endpoint_rejects_an_sfx_region():
             }
         ]
     )
-    with pytest.raises(main.HTTPException) as exc_info:
-        main.comics_redraw_endpoint(
-            _FakeRequest(), image=_FakeUploadFile(_real_png_bytes()), regions=regions, default_font=None
-        )
-    assert exc_info.value.status_code == 400
-    assert "sfx" in exc_info.value.detail
+    import base64 as _base64
+
+    result = main.comics_redraw_endpoint(
+        _FakeRequest(), image=_FakeUploadFile(_real_png_bytes()), regions=regions, default_font=None
+    )
+    decoded = _base64.b64decode(result["image_base64"])
+    assert decoded[:8] == b"\x89PNG\r\n\x1a\n"
 
 
 def test_comics_redraw_endpoint_rejects_a_background_region():
@@ -882,8 +885,8 @@ def test_comics_redraw_endpoint_rejects_unsafe_kinds_before_spending_quota(monke
         [
             {
                 "bbox": {"x": 10, "y": 10, "width": 100, "height": 40},
-                "adapted_text": "BOOM",
-                "kind": "sfx",
+                "adapted_text": "OPEN",
+                "kind": "background",
             }
         ]
     )
@@ -894,7 +897,7 @@ def test_comics_redraw_endpoint_rejects_unsafe_kinds_before_spending_quota(monke
     assert calls == []
 
 
-@pytest.mark.parametrize("kind", ["dialogue", "narration", "unknown", None])
+@pytest.mark.parametrize("kind", ["dialogue", "narration", "sfx", "unknown", None])
 def test_comics_redraw_endpoint_accepts_safe_or_absent_kinds(kind):
     region = {"bbox": {"x": 10, "y": 10, "width": 100, "height": 40}, "adapted_text": "hello"}
     if kind is not None:

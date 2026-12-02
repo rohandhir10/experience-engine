@@ -487,7 +487,7 @@ def test_redraw_panel_rejects_a_region_entirely_outside_the_image():
         )
 
 
-@pytest.mark.parametrize("kind", ["sfx", "background"])
+@pytest.mark.parametrize("kind", ["background"])
 def test_redraw_panel_rejects_unsafe_kinds(kind):
     image = _bubble_image(300, 150)
     bbox = {"x": 60, "y": 50, "width": 180, "height": 60}
@@ -495,7 +495,7 @@ def test_redraw_panel_rejects_unsafe_kinds(kind):
         redraw_panel(_png_bytes(image), [{"bbox": bbox, "adapted_text": "x", "kind": kind}])
 
 
-@pytest.mark.parametrize("kind", ["dialogue", "narration", "unknown", None])
+@pytest.mark.parametrize("kind", ["dialogue", "narration", "sfx", "unknown", None])
 def test_redraw_panel_accepts_safe_or_absent_kinds(kind):
     image = _bubble_image(300, 150)
     bbox = {"x": 60, "y": 50, "width": 180, "height": 60}
@@ -509,13 +509,13 @@ def test_redraw_panel_accepts_safe_or_absent_kinds(kind):
 
 def test_redraw_panel_rejects_unsafe_kind_before_touching_the_image():
     """A rejected region must fail before any inpainting/decoding work
-    happens - an unreadable image paired with an sfx region should still
-    surface the KIND rejection, not an unrelated image-decoding error,
-    proving the check runs first."""
-    with pytest.raises(RedrawError, match="sfx"):
+    happens - an unreadable image paired with a background region should
+    still surface the KIND rejection, not an unrelated image-decoding
+    error, proving the check runs first."""
+    with pytest.raises(RedrawError, match="background"):
         redraw_panel(
             b"not a real image",
-            [{"bbox": {"x": 0, "y": 0, "width": 10, "height": 10}, "adapted_text": "x", "kind": "sfx"}],
+            [{"bbox": {"x": 0, "y": 0, "width": 10, "height": 10}, "adapted_text": "x", "kind": "background"}],
         )
 
 
@@ -525,8 +525,8 @@ def test_redraw_panel_rejects_unsafe_kind_among_multiple_regions():
     be a worse, more confusing failure mode than a clear upfront 400."""
     image = _bubble_image(300, 150)
     good = {"bbox": {"x": 10, "y": 10, "width": 50, "height": 20}, "adapted_text": "fine", "kind": "dialogue"}
-    bad = {"bbox": {"x": 100, "y": 10, "width": 50, "height": 20}, "adapted_text": "boom", "kind": "sfx"}
-    with pytest.raises(RedrawError, match="sfx"):
+    bad = {"bbox": {"x": 100, "y": 10, "width": 50, "height": 20}, "adapted_text": "boom", "kind": "background"}
+    with pytest.raises(RedrawError, match="background"):
         redraw_panel(_png_bytes(image), [good, bad])
 
 

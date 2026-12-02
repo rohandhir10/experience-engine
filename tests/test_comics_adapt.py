@@ -32,10 +32,8 @@ CHAPTER_DNA = ChapterDNA(
 
 _PHILOSOPHIES = [
     "maximum_fidelity",
-    "native_english_lyricist",
-    "performance_first",
+    "native_target_language",
     "emotion_first",
-    "genre_first",
 ]
 
 DIMENSION_SCORES = [
@@ -318,7 +316,7 @@ def test_adapt_bubble_runs_the_full_room_and_returns_a_real_ruling():
     assert result.ruling.final_line == client.adapted_line
     assert result.ruling.voice == "Guard Captain"
     # 1 translator + 5 creative_adapter candidates.
-    assert len(result.candidates) == 6
+    assert len(result.candidates) == 4
     stages_called = [stage for stage, _ in client.calls]
     assert stages_called == ["translator", "creative_adapter", "judge_triage"]
 
@@ -973,7 +971,7 @@ def test_build_skip_result_is_an_honest_untranslated_pass_through():
     assert "sfx" in result.ruling.priority_tradeoffs_made
 
 
-def test_adapt_chapter_skips_the_writers_room_for_an_sfx_bubble():
+def test_adapt_chapter_translates_sfx_bubbles_with_single_llm_call():
     chapter = _chapter(
         bubbles=[BubbleInput(id="b1", source_text="BOOM", kind="sfx")]
     )
@@ -982,11 +980,11 @@ def test_adapt_chapter_skips_the_writers_room_for_an_sfx_bubble():
     results = adapt_chapter(chapter, CHAPTER_DNA, client)
 
     assert len(results) == 1
-    assert results[0].skipped is True
-    assert results[0].ruling.final_line == "BOOM"
-    # The whole point: zero LLM calls for a region that can never be
-    # typeset back into the artwork anyway.
-    assert client.calls == []
+    # SFX goes through translate_sfx — not skipped, one cheap LLM call.
+    assert results[0].skipped is False
+    assert results[0].candidates[0].agent == "sfx_translator"
+    # One LLM call for SFX translation (not the full Writers' Room).
+    assert len(client.calls) == 1
 
 
 def test_adapt_chapter_skips_background_bubbles_too():
@@ -1032,15 +1030,16 @@ def test_adapt_chapter_handles_a_mix_of_skipped_and_real_bubbles_in_order():
     results = adapt_chapter(chapter, CHAPTER_DNA, client)
 
     assert [r.section for r in results] == ["b1", "b2", "b3"]
-    assert [r.skipped for r in results] == [False, True, False]
-    # The skipped bubble (b2, "CRASH") contributes zero LLM calls and
-    # its source text is never sent to the model at all - only the two
-    # real bubbles (b1, b3) hit the Writers' Room.
+    # b2 is SFX — goes through translate_sfx (not skipped, not Writers' Room).
+    assert [r.skipped for r in results] == [False, False, False]
+    assert results[1].candidates[0].agent == "sfx_translator"
+    # Only the two dialogue bubbles hit the full Writers' Room (translator stage).
     assert sum(1 for stage, _ in client.calls if stage == "translator") == 2
-    assert all("CRASH" not in user for _, user in client.calls)
+    # SFX bubble contributes one sfx_translate call.
+    assert sum(1 for stage, _ in client.calls if stage == "sfx_translate") == 1
 
 
-def test_adapt_chapter_reports_on_stage_and_on_bubble_done_for_a_skipped_bubble():
+def test_adapt_chapter_reports_on_stage_and_on_bubble_done_for_an_sfx_bubble():
     chapter = _chapter(bubbles=[BubbleInput(id="b1", source_text="BOOM", kind="sfx")])
     stages: list[tuple[str, str, int, int]] = []
     done: list[tuple[str, bool, int, int]] = []
@@ -1054,7 +1053,8 @@ def test_adapt_chapter_reports_on_stage_and_on_bubble_done_for_a_skipped_bubble(
     )
 
     assert stages == [("b1", "adapting", 1, 1)]
-    assert done == [("b1", True, 1, 1)]
+    # SFX goes through translate_sfx — skipped=False (it was translated).
+    assert done == [("b1", False, 1, 1)]
 
 
 def test_adapt_chapter_does_not_let_a_skipped_bubble_touch_room_memory():
