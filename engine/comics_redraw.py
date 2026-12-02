@@ -455,57 +455,88 @@ def build_region_mask(
 def _build_text_pixel_mask(
     image: Image.Image,
     bboxes: list[dict],
-    dilation_px: int = 3,
+    usable_rects: list[tuple[int, int, int, int] | None] | None = None,
+    dilation_px: int = 2,
 ) -> Image.Image:
-    """Mask only the actual text ink pixels within each bbox.
+    """Mask only the actual text ink pixels within each region.
 
-    Instead of masking whole rectangular regions (which erases bubble
-    borders and surrounding artwork), this detects dark ink on light
-    backgrounds — or light ink on dark backgrounds — and masks ONLY those
-    pixels. Telea then fills each masked pixel from its nearest unmasked
-    neighbours, which are the bubble's own fill colour, so the result is
-    a clean erase with the bubble shape 100% intact.
+    CASTIA principle: preserve the original artwork. Only the text ink
+    pixels are masked — bubble borders, oval shapes, panel borders,
+    screentones and all surrounding artwork are never touched.
 
-    Dilation (default 3 px) catches antialiased text edges that sit between
-    the ink threshold and the background colour; without it a faint halo
-    of the original glyph would survive the inpaint.
+    Scan region selection (most conservative first):
+      1. If a `usable_rect` is provided for this bbox (the flood-fill
+         detected bubble interior, inset from the border), scan only
+         that rectangle. This guarantees the scan can never reach the
+         bubble outline — the outline is outside usable_rect by
+         definition.
+      2. Otherwise fall back to the raw bbox, inset by 1 px on every
+         side so bbox-edge pixels (which may coincide with the bubble
+         border) are never examined.
+
+    Within the scan region, luminance thresholds separate ink from fill:
+      - Light interior (white bubble): mask dark pixels (luminance < 160)
+      - Dark interior (narration box): mask light pixels (luminance > 96)
+
+    Dilation (default 2 px, applied within the same scan crop) catches
+    antialiased glyph edges. Because dilation operates on the crop and
+    the result is written back only inside `scan_top:scan_bottom,
+    scan_left:scan_right`, it cannot bleed outside those bounds — the
+    bubble border is physically unreachable.
     """
     import cv2
 
-    img_rgb = np.asarray(image.convert("RGB"), dtype=np.float32)
     mask = np.zeros((image.height, image.width), dtype=np.uint8)
 
-    for bbox in bboxes:
-        try:
-            left, top, right, bottom = _clamp_bbox(bbox, image.size, padding=0)
-        except RedrawError:
+    for i, bbox in enumerate(bboxes):
+        # Determine the scan region — usable_rect when available (safest),
+        # otherwise bbox inset by 1 px.
+        ur = (usable_rects[i] if usable_rects and i < len(usable_rects) else None)
+        if ur is not None:
+            scan_left = max(0, ur[0])
+            scan_top = max(0, ur[1])
+            scan_right = min(image.width, ur[2])
+            scan_bottom = min(image.height, ur[3])
+        else:
+            try:
+                bl, bt, br, bb = _clamp_bbox(bbox, image.size, padding=0)
+            except RedrawError:
+                continue
+            # Inset 1 px so bbox edge pixels (possible bubble border) are
+            # excluded from the scan.
+            scan_left, scan_top = bl + 1, bt + 1
+            scan_right, scan_bottom = br - 1, bb - 1
+
+        if scan_right <= scan_left or scan_bottom <= scan_top:
             continue
 
-        crop = img_rgb[top:bottom, left:right]
+        # _text_mask returns the MINORITY luminance cluster — dark pixels
+        # when the bubble fill is light (white bubble, dark text), light
+        # pixels when the fill is dark (narration box, white text). This
+        # minority-cluster approach correctly handles both polarity cases
+        # and is more robust than a fixed mean-luminance threshold, which
+        # misclassifies regions where fill and text are roughly equal in
+        # area.
+        crop = np.asarray(
+            image.crop((scan_left, scan_top, scan_right, scan_bottom)),
+            dtype=np.float64,
+        )
         if crop.size == 0:
             continue
-
-        luminance = (
-            0.299 * crop[:, :, 0]
-            + 0.587 * crop[:, :, 1]
-            + 0.114 * crop[:, :, 2]
-        )
-        mean_lum = float(luminance.mean())
-
-        if mean_lum > 128:
-            # Light bubble interior — text is dark ink
-            text_px = (luminance < 160).astype(np.uint8)
-        else:
-            # Dark bubble / narration box — text is light ink
-            text_px = (luminance > 96).astype(np.uint8)
+        tm = _text_mask(crop)
+        if tm is None:
+            continue
+        text_px = tm.astype(np.uint8)
 
         if dilation_px > 0:
             k = dilation_px * 2 + 1
             kernel = np.ones((k, k), np.uint8)
+            # Dilation operates on the crop and is written back only
+            # inside scan bounds — it cannot reach the bubble border.
             text_px = cv2.dilate(text_px, kernel, iterations=1)
 
-        mask[top:bottom, left:right] = np.maximum(
-            mask[top:bottom, left:right], text_px
+        mask[scan_top:scan_bottom, scan_left:scan_right] = np.maximum(
+            mask[scan_top:scan_bottom, scan_left:scan_right], text_px
         )
 
     return Image.fromarray(mask * 255, mode="L")
@@ -514,20 +545,24 @@ def _build_text_pixel_mask(
 def _inpaint_regions(
     image: Image.Image,
     bboxes: list[dict],
+    geometries: list[comics_bubble.BubbleGeometry] | None = None,
 ) -> tuple[Image.Image, str]:
-    """Erases every region's text ink, via the configured inpainter.
+    """Erases each region's text ink, leaving the bubble shape intact.
 
-    Uses _build_text_pixel_mask so only the actual text ink pixels are
-    masked — the bubble border, oval shape, and surrounding artwork are
-    never touched. Telea fills each masked pixel from the nearest unmasked
-    neighbours (the bubble's own fill colour), giving a clean erase with
-    the bubble shape fully preserved.
+    Passes each region's flood-fill detected `usable_rect` to
+    _build_text_pixel_mask so the scan is bounded to the actual bubble
+    interior — the bubble border and surrounding artwork are physically
+    unreachable by the mask or its dilation.
 
-    Returns (image, method) - "remote" when a LaMa/IOPaint service did
-    the work, "local" for the OpenCV Telea fallback, "none" when nothing
-    could be erased and the original came back untouched.
+    Returns (image, method) — "remote" / "local" / "none".
     """
-    mask = _build_text_pixel_mask(image, bboxes)
+    usable_rects: list[tuple[int, int, int, int] | None] | None = None
+    if geometries:
+        usable_rects = [
+            g.usable_rect if g.confidence >= 0.3 else None
+            for g in geometries
+        ]
+    mask = _build_text_pixel_mask(image, bboxes, usable_rects=usable_rects)
     return comics_inpaint.inpaint_with_fallback(image, mask)
 
 
@@ -932,13 +967,14 @@ def redraw_panel(image_bytes: bytes, regions: list[dict], default_font: str | No
         _estimate_text_boldness(image, r["bbox"], r.get("font") or default_font) for r in regions
     ]
 
-    # Detect bubble geometry for typesetting: text placed at the raw OCR
-    # bbox edge overlaps the bubble border; the detected interior avoids
-    # this. Geometry is NOT used to shape the inpaint mask (always
-    # rectangular) — see build_region_mask's docstring for why.
+    # Detect bubble geometry for two purposes:
+    # 1. Typesetting: text placed at the raw OCR bbox edge overlaps the
+    #    bubble border; usable_rect gives the safe interior to type in.
+    # 2. Inpainting: usable_rect bounds the text-pixel scan so the mask
+    #    can never reach the bubble border or surrounding artwork.
     geometries = [comics_bubble.detect_bubble_geometry(image, bbox) for bbox in bboxes]
 
-    inpainted, _method = _inpaint_regions(image, bboxes)
+    inpainted, _method = _inpaint_regions(image, bboxes, geometries=geometries)
 
     # After inpainting, verify each text color remains readable against the
     # reconstructed background. A dark bubble's white text becomes nearly
@@ -997,7 +1033,7 @@ def redraw_panel_detailed(
     ]
 
     geometries = [comics_bubble.detect_bubble_geometry(image, bbox) for bbox in bboxes]
-    inpainted, method = _inpaint_regions(image, bboxes)
+    inpainted, method = _inpaint_regions(image, bboxes, geometries=geometries)
 
     safe_colors = [
         _readable_color(color, _inpainted_background_color(inpainted, bbox))

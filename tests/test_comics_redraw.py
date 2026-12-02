@@ -1054,6 +1054,30 @@ def test_build_text_pixel_mask_dilation_catches_edges():
     assert arr_di.sum() > arr_no.sum(), "Dilation must expand the mask"
 
 
+def test_build_text_pixel_mask_usable_rect_constrains_scan():
+    """When a usable_rect is provided, the mask must not extend beyond it
+    — even if text-like pixels exist outside (bubble border area)."""
+    from engine.comics_redraw import _build_text_pixel_mask
+
+    image = Image.new("RGB", (100, 100), (255, 255, 255))
+    # Dark pixels at (5, 5) — simulates bubble border OUTSIDE usable_rect
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([2, 2, 8, 8], fill=(5, 5, 5))
+    # Dark text inside usable_rect
+    draw.rectangle([40, 40, 60, 60], fill=(5, 5, 5))
+
+    bbox = {"x": 2, "y": 2, "width": 96, "height": 96}
+    # usable_rect excludes the border region at (2-8, 2-8)
+    usable_rect = (20, 20, 80, 80)
+    mask = _build_text_pixel_mask(
+        image, [bbox], usable_rects=[usable_rect], dilation_px=0
+    )
+    mask_arr = np.asarray(mask)
+
+    assert mask_arr[50, 50] > 0, "Text inside usable_rect must be masked"
+    assert mask_arr[5, 5] == 0, "Border pixel outside usable_rect must NOT be masked"
+
+
 def test_readable_color_substitutes_white_on_light_background():
     """White text on a beige background (dark-bubble inpaint artifact) must
     get a dark fallback."""
