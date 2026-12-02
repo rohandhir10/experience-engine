@@ -83,9 +83,6 @@ export function MobileNavMenu({
             <MobileLink href="/comics" onClick={close} className={item} current={active === "webtoons"}>
               Webtoons
             </MobileLink>
-            <MobileLink href="/music" onClick={close} className={item} current={active === "music"}>
-              Music
-            </MobileLink>
             <div className={`my-1.5 border-t ${divider}`} />
             {USE_CASES.map((uc) => (
               <MobileLink key={uc.href} href={uc.href} onClick={close} className={item}>

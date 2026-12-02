@@ -3,7 +3,6 @@ import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
 import { BreadcrumbNav } from "@/components/BreadcrumbNav";
 import { SourceList } from "@/components/SourceList";
-import { PipelineDiagramDark } from "@/components/PipelineDiagramDark";
 import { ComicsPipelineDiagram } from "@/components/ComicsPipelineDiagram";
 import Link from "next/link";
 import { contentByPath } from "@/lib/content";
@@ -17,10 +16,9 @@ export const metadata = {
   alternates: { canonical: entry.path },
 };
 
-// Same three citations the /compare pages use - legitimate to reuse here
+// Same two citations the /compare pages use - legitimate to reuse here
 // too, since this page makes the same underlying claim (why one fluent
-// pass isn't enough for a lyric or a character's voice) in more depth,
-// not a marketing sentence being pasted twice.
+// pass isn't enough for a character's voice) in more depth.
 const SOURCES = [
   {
     name: "Wu et al., \"Google's Neural Machine Translation System\" (2016), Google Research / arXiv",
@@ -31,11 +29,6 @@ const SOURCES = [
     name: "Callison-Burch, Osborne & Koehn, \"Re-evaluating the Role of BLEU in Machine Translation Research\" (EACL 2006)",
     url: "https://aclanthology.org/E06-1032/",
     note: "why an automated closeness score doesn't reliably track human-judged quality - the reason a Judge stage exists instead of a metric",
-  },
-  {
-    name: "Low, P., \"Singable Translations of Songs\" (2003), Perspectives: Studies in Translatology",
-    url: "https://www.tandfonline.com/doi/abs/10.1080/0907676X.2003.9961466",
-    note: "the \"Pentathlon Principle\" - five demands a singable lyric has to balance at once",
   },
 ];
 
@@ -94,9 +87,9 @@ export default function HowItWorksPage() {
   });
   const howTo = howToJsonLd({
     path: entry.path,
-    name: "How Castia adapts a line of dialogue or lyric",
+    name: "How Castia adapts a line of comic or webtoon dialogue",
     description:
-      "The three-stage pipeline every line runs through before it ships, whether the source is a song lyric or a comic panel's dialogue.",
+      "The three-stage pipeline every line of manga or webtoon dialogue runs through before it ships.",
     steps: [
       {
         name: "Translator",
@@ -165,14 +158,13 @@ export default function HowItWorksPage() {
             A standard neural machine translation system — the kind behind
             Google Translate and DeepL — is architecturally built to decode
             a single, most-probable target-language sentence and return it.
-            That's the right design for sentence-level accuracy, and it's
-            not the design a lyric needs: translation researcher Peter
-            Low's "Pentathlon Principle" names five demands a singable lyric
-            translation has to balance at once — singability, sense,
-            naturalness, rhythm, and rhyme — and argues that optimizing for
-            literal accuracy alone actively produces worse lyric
-            translations. A single-pass system has no mechanism for making
-            that tradeoff on purpose.
+            That's the right design for sentence-level accuracy, but adapting
+            a character's voice in a manga or webtoon is a different job:
+            a line has to carry the character's established register, the
+            scene's tone, and the bubble's spatial constraints at the same
+            time. Optimizing for literal accuracy alone produces a correct
+            translation that sounds like nobody in particular. A single-pass
+            system has no mechanism for balancing those constraints on purpose.
           </p>
           <p className="mt-3 max-w-prose text-[14px] leading-relaxed text-ink/72 dark:text-ink-dark/72">
             It's also why the Judge is a scoring model reading against a
@@ -188,7 +180,7 @@ export default function HowItWorksPage() {
           <p className="mt-3 max-w-prose text-[14px] leading-relaxed text-ink/72 dark:text-ink-dark/72">
             Before a rewrite ever reaches the Judge, it's also checked for a
             specific set of failure patterns an automated pass can catch
-            reliably: short lyric lines collapsing into one run-on prose
+            reliably: a bubble's dialogue collapsing into a run-on prose
             paragraph, or a rewrite so close to the anchor that it isn't
             really a rewrite at all, just claiming credit for a stylistic
             change that didn't happen. A rewrite that trips one of these
@@ -231,34 +223,11 @@ export default function HowItWorksPage() {
           </div>
         </div>
 
-        {/* dark:border-white/[0.12] - this card's fixed dark background
-            (#181310) is the exact same hex as the page's own dark-mode
-            background, confirmed via computed styles - with no border it
-            was completely invisible as a card in dark mode specifically
-            (light mode's cream page background gives it real contrast
-            with no border needed). */}
-        <div className="mt-8 rounded-2xl bg-[#181310] p-8 dark:border dark:border-white/[0.12] sm:p-10">
-          <p className="text-[12px] uppercase tracking-[0.15em] text-white/62">Music</p>
-          <h2 className="mt-3 max-w-lg font-serif text-[1.5rem] leading-[1.25] text-white sm:text-[1.7rem]">
-            Source lyrics in, verified output out.
-          </h2>
-          <p className="mt-3 max-w-xl text-[13px] leading-relaxed text-white/62">
-            Six languages, either direction — English, Hindi, Japanese,
-            Korean, Spanish, and Urdu — each with its own language profile
-            so idiom and rhythm checks apply the rules that actually govern
-            that language, not one generic ruleset stretched across all six.
-            Results are cached by the content itself, so re-submitting the
-            same lyric doesn't re-run the pipeline from scratch.
-          </p>
-          <div className="mt-8">
-            <PipelineDiagramDark />
-          </div>
-        </div>
 
         <p className="mt-12 max-w-prose text-[14px] leading-relaxed text-ink/68 dark:text-ink-dark/68">
-          Try it on a real result first —{" "}
-          <Link href="/s/demo" className="underline decoration-ink/20 underline-offset-4">
-            see the worked example
+          Ready to try it?{" "}
+          <Link href="/comics" className="underline decoration-ink/20 underline-offset-4">
+            Upload a panel
           </Link>{" "}
           or read the{" "}
           <Link href="/faq" className="underline decoration-ink/20 underline-offset-4">

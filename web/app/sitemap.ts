@@ -15,7 +15,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
   const routes = [
     { path: "/", priority: 1 },
-    { path: "/music", priority: 0.9 },
     { path: "/comics", priority: 0.9 },
     { path: "/how-it-works", priority: 0.8 },
     { path: "/faq", priority: 0.8 },

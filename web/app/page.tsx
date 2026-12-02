@@ -75,7 +75,7 @@ export default function Home() {
         path: "/",
         name: "Castia — Adapt the feeling, not just the words",
         description:
-          "Castia rewrites comic dialogue and song lyrics across six languages through a three-stage Writers' Room, with every change shipped alongside a plain-language reason.",
+          "Castia adapts manga, webtoon, and comic dialogue across six languages through a three-stage Writers' Room, with every change shipped alongside a plain-language reason.",
         updatedDate: PAGE_UPDATED_DATE,
       })} />
       <JsonLd data={faqPageJsonLd(HOMEPAGE_FAQS)} />
@@ -121,7 +121,6 @@ export default function Home() {
           style={{ animationDelay: "80ms" }}
         >
           Not a literal translation — a rewrite that still reads like the original.
-          Choose what you're adapting below.
         </p>
         {/* A real byline (linking to the one page with a real Person bio -
             app/about/page.tsx) plus a real, hand-bumped edit date - see
@@ -156,12 +155,12 @@ export default function Home() {
       </div>
 
       <div
-        className="animate-fade-up mx-auto mt-12 grid w-full max-w-3xl grid-cols-1 gap-5 sm:grid-cols-2"
+        className="animate-fade-up mx-auto mt-12 w-full max-w-xl"
         style={{ animationDelay: "120ms" }}
       >
         <MediumTile
           href="/comics"
-          title="Webtoons"
+          title="Webtoons & Manga"
           tagline="Adapt manga and webtoon dialogue, panel by panel, with every character keeping their own voice."
           continuing={lastMedium === "webtoons"}
         >
@@ -174,14 +173,12 @@ export default function Home() {
                 <rect x="1" y="1" width="42" height="54" rx="2.5" stroke="currentColor" strokeWidth="1.4" strokeOpacity="0.5" fill="currentColor" fillOpacity="0.03"/>
                 {/* Inner panel lines (manga speed lines suggestion) */}
                 <line x1="1" y1="32" x2="43" y2="32" stroke="currentColor" strokeWidth="0.7" strokeOpacity="0.18"/>
-                {/* Character head — large, centered in upper half */}
                 {/* Hair */}
                 <path d="M13 20 Q14 11 22 9 Q30 11 31 20" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="1.2"/>
-                {/* Hair asymmetric side piece */}
                 <path d="M13 20 Q11 24 12 30" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
                 {/* Head */}
                 <ellipse cx="22" cy="22" rx="10" ry="11" fill="currentColor" fillOpacity="0.06" stroke="currentColor" strokeWidth="1.3"/>
-                {/* Eyes — large manga oval */}
+                {/* Eyes */}
                 <ellipse cx="17.5" cy="21" rx="2.8" ry="3.2" stroke="currentColor" strokeWidth="1.2" fill="currentColor" fillOpacity="0.06"/>
                 <ellipse cx="17.5" cy="20" rx="1.5" ry="1.7" fill="currentColor" fillOpacity="0.75"/>
                 <circle cx="17" cy="19.3" r="0.65" fill="currentColor" fillOpacity="0.95"/>
@@ -191,15 +188,13 @@ export default function Home() {
                 {/* Eyebrows */}
                 <path d="M15 16.5 Q17.5 15 20 16" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeOpacity="0.65"/>
                 <path d="M24 16 Q26.5 15 29 16.5" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeOpacity="0.65"/>
-                {/* Mouth — slight shock/expression */}
+                {/* Mouth */}
                 <ellipse cx="22" cy="29" rx="2.5" ry="1.8" stroke="currentColor" strokeWidth="1.1" fill="currentColor" fillOpacity="0.08"/>
-                {/* Shoulders peeking from panel bottom */}
+                {/* Shoulders */}
                 <path d="M12 42 Q14 38 22 37 Q30 38 32 42" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none"/>
-                {/* Speech bubble emerging from bottom panel */}
+                {/* Speech bubble */}
                 <path d="M28 44 Q34 44 36 48 Q38 52 34 54 Q30 55 24 54 Q18 53 18 50 Q18 44 28 44Z" stroke="currentColor" strokeWidth="1" strokeOpacity="0.5" fill="currentColor" fillOpacity="0.05"/>
-                {/* Bubble tail */}
                 <path d="M26 44 Q24 42 22 44" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.4" fill="none"/>
-                {/* Korean text in bubble */}
                 <text x="20" y="51" fontSize="6.5" fill="currentColor" fillOpacity="0.55" fontFamily="serif">늦었어.</text>
               </svg>
               <div className="flex-1 flex flex-col gap-2.5">
@@ -219,56 +214,6 @@ export default function Home() {
                 <p className="text-[11.5px] leading-relaxed text-ink/65 dark:text-white/58">
                   Upload panel images and review the extracted dialogue before
                   you adapt it — same as every language pair here.
-                </p>
-              </div>
-            </div>
-          </div>
-        </MediumTile>
-
-        <MediumTile
-          href="/music"
-          title="Music"
-          tagline="Rewrite song lyrics across six languages so they still hit the way the original does."
-          continuing={lastMedium === "music"}
-        >
-          <div className="flex h-full flex-col justify-center gap-3 rounded-lg border border-black/[0.10] bg-black/[0.015] p-5 dark:border-white/10 dark:bg-white/[0.03]">
-            <div className="flex items-start gap-3">
-              <svg viewBox="0 0 36 52" width="36" height="52" fill="none" aria-hidden className="shrink-0 mt-0.5 opacity-55 dark:opacity-45">
-                <ellipse cx="18" cy="8" rx="6.5" ry="7" stroke="currentColor" strokeWidth="1.3"/>
-                <path d="M11.5 7 Q12 2 18 1 Q24 2 24.5 7" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.1"/>
-                <circle cx="15.5" cy="8" r="1.1" fill="currentColor" fillOpacity="0.7"/>
-                <circle cx="20.5" cy="8" r="1.1" fill="currentColor" fillOpacity="0.7"/>
-                <path d="M15.5 12.5 Q18 15 20.5 12.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/>
-                <rect x="16" y="15" width="4" height="4" rx="1.5" stroke="currentColor" strokeWidth="1" fillOpacity="0"/>
-                <path d="M11 20 Q18 24 25 20 Q28 30 27 40" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                <path d="M11 20 Q8 30 9 40" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                <path d="M11 23 Q6 28 5 34" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                <rect x="2.5" y="33" width="5" height="8" rx="2.5" stroke="currentColor" strokeWidth="1.2" fillOpacity="0"/>
-                <circle cx="5" cy="33" r="2.5" stroke="currentColor" strokeWidth="1.2" fillOpacity="0.1" fill="currentColor"/>
-                <path d="M25 23 Q29 19 31 15" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                <text x="28" y="14" fontSize="7" fill="currentColor" fillOpacity="0.45" fontFamily="serif">♪</text>
-                <text x="22" y="10" fontSize="5.5" fill="currentColor" fillOpacity="0.3" fontFamily="serif">♩</text>
-                <text x="32" y="22" fontSize="6" fill="currentColor" fillOpacity="0.25" fontFamily="serif">♫</text>
-                <path d="M13 40 Q12 46 11 50" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-                <path d="M23 40 Q24 46 25 50" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
-              </svg>
-              <div className="flex-1 flex flex-col gap-2.5">
-                <div className="flex items-center gap-2 rounded-lg border border-black/[0.10] bg-black/[0.015] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 fill-ink/30 dark:fill-white/30">
-                    <path d="M9 18V5l12-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zm12-2a3 3 0 11-6 0 3 3 0 016 0z" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                  </svg>
-                  <span className="relative flex-1 overflow-hidden">
-                    <span className="block truncate text-[11px] text-ink/75 transition-opacity duration-300 group-hover:opacity-0 dark:text-white/68">
-                      Tera hone laga hoon…
-                    </span>
-                    <span className="absolute inset-0 block truncate text-[11px] text-accent opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                      Slowly, I&apos;m becoming yours
-                    </span>
-                  </span>
-                </div>
-                <p className="text-[11.5px] leading-relaxed text-ink/65 dark:text-white/58">
-                  Paste a lyric or import a YouTube link — see the literal
-                  reading, the adapted line, and why it changed, side by side.
                 </p>
               </div>
             </div>
@@ -317,10 +262,10 @@ export default function Home() {
 
         <p className="mt-6 text-center">
           <Link
-            href="/s/demo"
+            href="/comics"
             className="text-[13px] text-ink/80 underline decoration-ink/25 underline-offset-4 transition hover:text-ink dark:text-white/78 dark:decoration-white/25 dark:hover:text-white"
           >
-            See a real adaptation in practice →
+            Try it on a panel →
           </Link>
         </p>
 
@@ -352,7 +297,7 @@ export default function Home() {
 
         <p className="mt-6 text-center text-[13px] text-ink/68 dark:text-white/62">
           <Link href="/how-it-works" className="underline decoration-ink/20 underline-offset-4 hover:text-ink/78 dark:decoration-white/20 dark:hover:text-white/78">
-            See the full pipeline, including comics
+            See the full pipeline →
           </Link>
         </p>
       </ScrollReveal>

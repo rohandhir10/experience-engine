@@ -21,7 +21,7 @@ export const FAQS: Faq[] = [
     category: "Product",
     question: "What does Castia do?",
     answer:
-      "Castia rewrites song lyrics and comic/webtoon dialogue so they read the way someone who already understands the source would say it — not a literal, word-for-word translation. Every adapted line is shown next to its literal reading and a plain-language reason for the change.",
+      "Castia adapts manga and webtoon dialogue so it reads the way someone who already understands the source would say it — not a literal, word-for-word translation. Every adapted line is shown next to its literal reading and a plain-language reason for the change.",
   },
   {
     category: "Product",
@@ -39,7 +39,7 @@ export const FAQS: Faq[] = [
     category: "Product",
     question: "Does this work for comics and webtoons too?",
     answer:
-      "Yes, currently in Beta. Upload comic panels, and Google Cloud Vision OCRs each speech bubble's text and position; the same Writers' Room pipeline adapts the dialogue. An optional redraw step can inpaint the original lettering out of a panel and typeset the adapted line back in. Beta means real remaining rough edges — sound-effect text over drawn artwork isn't redrawn (speech bubbles only), and OCR reading order is a plain top-to-bottom guess unless a dedicated text-detector service is configured — not a lack of save/collections/share-link, which now work the same way they do for music.",
+      "Yes, currently in Beta. Upload comic panels, and Google Cloud Vision OCRs each speech bubble's text and position; the same Writers' Room pipeline adapts the dialogue. An optional redraw step can inpaint the original lettering out of a panel and typeset the adapted line back in. Beta means real remaining rough edges — sound-effect text over drawn artwork isn't redrawn (speech bubbles only), and OCR reading order is a plain top-to-bottom guess unless a dedicated text-detector service is configured. Save, collections, and share-links all work.",
   },
   {
     category: "Pricing & access",
@@ -57,13 +57,13 @@ export const FAQS: Faq[] = [
     category: "Technical",
     question: "Is there an API?",
     answer:
-      "Yes, currently in Beta: POST /v1/adapt for lyrics and POST /v1/comics/adapt for comic panels, authenticated with an API key you generate from your dashboard settings, with a daily request limit per key.",
+      "Yes, currently in Beta: POST /v1/comics/adapt for comic panels, authenticated with an API key you generate from your dashboard settings, with a daily request limit per key.",
   },
   {
     category: "Technical",
     question: "What happens to the lyrics or dialogue I submit?",
     answer:
-      "Results are cached on the server, addressed by the content itself, so re-submitting the same text doesn't re-run the pipeline. If you're signed in and save a result, it's linked to your account so you can find it again; if you're not signed in, nothing is tied to an identity.",
+      "Results are cached on the server, addressed by the content itself, so re-submitting the same panels doesn't re-run the pipeline. If you're signed in and save a result, it's linked to your account so you can find it again; if you're not signed in, nothing is tied to an identity.",
   },
 ];
 
