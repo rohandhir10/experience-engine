@@ -1,0 +1,44 @@
+{
+  "name": "castia-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "postinstall": "node scripts/copy-pdf-worker.js",
+    "predev": "node scripts/copy-pdf-worker.js",
+    "prebuild": "node scripts/copy-pdf-worker.js",
+    "dev": "next dev --webpack",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@paddle/paddle-js": "^1.6.4",
+    "@sentry/nextjs": "^10.70.0",
+    "@types/three": "^0.187.0",
+    "jszip": "^3.10.1",
+    "next": "16.3.1",
+    "next-auth": "^5.0.0-beta.32",
+    "pdfjs-dist": "^4.10.38",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4",
+    "autoprefixer": "^10.4.19",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.3.1",
+    "playwright": "^1.56.1",
+    "postcss": "^8.4.38",
+    "tailwindcss": "^3.4.4",
+    "typescript": "^5.5.0",
+    "vitest": "^4.1.10"
+  },
+  "overrides": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4"
+  }
+}

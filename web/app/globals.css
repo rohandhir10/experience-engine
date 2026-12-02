@@ -1,0 +1,153 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: rgba(91, 91, 214, 0.22);
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(91, 91, 214, 0.35);
+    border-radius: 4px;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes drift-a {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(6%, 8%) scale(1.08); }
+}
+
+@keyframes drift-b {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-8%, -6%) scale(1.1); }
+}
+
+.animate-drift-a {
+  animation: drift-a 22s ease-in-out infinite;
+}
+
+.animate-drift-b {
+  animation: drift-b 26s ease-in-out infinite;
+}
+
+/* A single glowing dot traveling left-to-right along an architecture
+   diagram's connecting line, looping - purely decorative motion meant
+   to read as "an active engine," not a claim about real per-request
+   telemetry (nothing here is wired to an actual request). */
+@keyframes travel-dot {
+  0% {
+    left: 0%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+.animate-travel-dot {
+  animation: travel-dot 3.2s linear infinite;
+}
+
+/* A hand-drawn underline stroke that draws itself in once, under a
+   single emphasized word/phrase (homepage H1) - real, crafted motion
+   tied to a specific piece of type, not a generic entrance effect.
+   Paired with an SVG `pathLength="200"` on the path itself so this
+   works regardless of the path's actual on-screen geometry. */
+@keyframes draw-underline {
+  from {
+    stroke-dashoffset: 200;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-draw-underline {
+  stroke-dasharray: 200;
+  animation: draw-underline 0.8s cubic-bezier(0.65, 0, 0.35, 1) 0.55s both;
+}
+
+/* Individual Korean/CJK glyphs drifting slowly upward in the background
+   of the scroll demo — purely decorative, signals "language" at a glance.
+   Two variants so glyphs at different depths move at different rates. */
+@keyframes glyph-drift-slow {
+  0%   { transform: translateY(0)   rotate(0deg);   opacity: var(--glyph-op, 0.05); }
+  50%  { transform: translateY(-18%) rotate(3deg);  opacity: calc(var(--glyph-op, 0.05) * 1.5); }
+  100% { transform: translateY(-36%) rotate(-2deg); opacity: 0; }
+}
+@keyframes glyph-drift-fast {
+  0%   { transform: translateY(0)   rotate(-2deg);  opacity: var(--glyph-op, 0.05); }
+  60%  { transform: translateY(-24%) rotate(2deg);  opacity: calc(var(--glyph-op, 0.05) * 1.4); }
+  100% { transform: translateY(-44%) rotate(0deg);  opacity: 0; }
+}
+
+/* Shimmer sweep — left-to-right gradient flash used on winner reveal */
+@keyframes shimmer-sweep {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+.animate-shimmer-sweep {
+  animation: shimmer-sweep 0.9s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+/* Loading screen: a glyph pair "transforms" — fade source out, fade
+   target in, slight scale pulse to sell the morph. */
+@keyframes morph-out {
+  0%   { opacity: 1;   transform: scale(1) translateY(0);   filter: blur(0); }
+  40%  { opacity: 0.3; transform: scale(0.9) translateY(-6px); filter: blur(2px); }
+  100% { opacity: 0;   transform: scale(0.8) translateY(-12px); filter: blur(4px); }
+}
+@keyframes morph-in {
+  0%   { opacity: 0;   transform: scale(1.15) translateY(10px); filter: blur(4px); }
+  60%  { opacity: 0.7; transform: scale(1.02) translateY(2px);  filter: blur(1px); }
+  100% { opacity: 1;   transform: scale(1)    translateY(0);    filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .animate-drift-a,
+  .animate-drift-b,
+  .animate-travel-dot {
+    animation: none;
+  }
+  .animate-draw-underline {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .animate-shimmer-sweep {
+    animation: none;
+  }
+}

@@ -1,0 +1,55 @@
+openai>=1.50.0
+httpx>=0.27.0  # imported directly by engine/llm_client.py (IPv4-forcing transport), not just via openai
+anthropic>=0.40.0
+pydantic>=2.6
+pytest>=7.4
+pronouncing>=0.2.0
+youtube-transcript-api>=1.0.0
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+sqlalchemy>=2.0
+psycopg[binary]>=3.1  # Postgres driver for server/db.py; DATABASE_URL is Railway's Postgres plugin
+alembic>=1.13  # schema migrations (server/migrations); replaces the create_all + hand-patch pattern
+# deep-translator (benchmark/systems.py's google_translate baseline) is
+# NOT listed here - see requirements-benchmark.txt. It was here until a
+# security audit flagged it: PyPI's own advisory for it (PYSEC-2022-252)
+# is a real account-takeover/malicious-release incident, and this file
+# is what the Dockerfile installs into the production image
+# unconditionally - pip install alone runs a package's setup code, so a
+# dependency doesn't need to be imported by the running server to be
+# unnecessary attack surface in that image. benchmark/ is never copied
+# into the Docker image and never imported by server/ or engine/, so
+# production has no need for it at all.
+# Optional: Japanese kanji readings for mora counting. Without it the
+# engine still counts pure-kana text exactly, but declines to guess at
+# kanji-bearing lines rather than undercounting them by ~half.
+sudachipy>=0.6.8
+sudachidict-core>=20230927
+python-multipart>=0.0.9  # FastAPI needs this to parse the /api/comics/ocr image upload
+# Google Cloud Vision itself is called directly over HTTPS via httpx
+# (already a dependency above), not the google-cloud-vision SDK - only
+# google-auth is needed, to turn a service-account JSON key
+# (GOOGLE_CLOUD_VISION_CREDENTIALS_JSON) into a Bearer token. See
+# engine/comics_ocr.py's docstring.
+google-auth>=2.28
+# Panel redraw (/api/comics/redraw, engine/comics_redraw.py): OpenCV for
+# inpainting (erasing the original text out of a bubble before drawing
+# the adapted line back in), Pillow (already pulled in transitively, but
+# pinned explicitly since this module depends on it directly) for image
+# I/O and text rendering. -headless deliberately avoids GUI/X11 deps
+# this server has no use for and a slim Docker base image doesn't have.
+opencv-python-headless>=4.9
+numpy>=1.26
+pillow>=10.0
+# Real distributed job queue (server/task_queue.py, server/worker.py) -
+# gated on REDIS_URL exactly like DATABASE_URL gates Postgres throughout
+# this file's other modules, so local dev/tests need neither running.
+redis>=5.0
+rq>=1.16
+fakeredis>=2.20  # test-only: tests/test_jobs_redis.py, tests/test_task_queue.py - no real Redis server needed
+# Error monitoring, inert unless CASTIA_SENTRY_DSN is set (server/monitoring.py).
+# Listed as a hard requirement rather than an extra so a production image
+# can't be built without it while the DSN is configured - but the code
+# still degrades to a no-op if the import fails, since an observability
+# tool must never be able to break the thing it observes.
+sentry-sdk>=2.0
