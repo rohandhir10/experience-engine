@@ -114,6 +114,51 @@ def build_mask(size: tuple[int, int], boxes: list[tuple[int, int, int, int]]) ->
     return Image.fromarray(mask, mode="L")
 
 
+def build_shaped_mask(
+    size: tuple[int, int],
+    boxes: list[tuple[int, int, int, int]],
+    shapes: list[str] | None = None,
+) -> Image.Image:
+    """Like build_mask but uses elliptical fills for oval/thought/irregular
+    bubbles, preserving their border rather than erasing into it.
+
+    The core problem with rectangular masks on oval bubbles: the rectangle
+    extends into the corners where the bubble's painted border lives,
+    causing the inpainter to reconstruct those corner pixels. The result
+    looks like the bubble's corners were eaten away — a visible seam the
+    viewer reads as a glitch. An ellipse fitted to the same bbox avoids
+    those corners entirely.
+
+    `shapes` is a parallel list of shape strings ("oval", "rectangular",
+    "thought", "irregular", "unknown") — when None, every region gets a
+    rectangular mask (identical to build_mask). Shape strings that are not
+    oval/thought/irregular fall back to rectangles too.
+    """
+    width, height = size
+    mask = np.zeros((height, width), dtype=np.uint8)
+
+    for i, (left, top, right, bottom) in enumerate(boxes):
+        if right <= left or bottom <= top:
+            continue
+        shape = shapes[i] if shapes and i < len(shapes) else "unknown"
+
+        if shape in ("oval", "thought", "irregular"):
+            try:
+                import cv2
+
+                cx, cy = (left + right) // 2, (top + bottom) // 2
+                ax = max(1, (right - left) // 2)
+                ay = max(1, (bottom - top) // 2)
+                cv2.ellipse(mask, (cx, cy), (ax, ay), 0, 0, 360, 255, -1)
+                continue
+            except Exception:  # noqa: BLE001 — fall back to rectangle
+                pass
+
+        mask[top:bottom, left:right] = 255
+
+    return Image.fromarray(mask, mode="L")
+
+
 def mask_is_empty(mask: Image.Image) -> bool:
     """True when nothing is marked for reconstruction. Worth checking
     before calling a remote service: sending it a blank mask costs a

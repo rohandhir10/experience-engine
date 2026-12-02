@@ -15,13 +15,14 @@ export type RedrawRegionInput = {
   kind?: string;
 };
 
-// Mirrors engine/comics_redraw.py's UNSAFE_REDRAW_KINDS exactly - a
-// region classified this way is known NOT to be safe to inpaint-and-
-// redraw as a bubble (SFX text baked into textured artwork, background
-// signage), so the frontend filters these out before ever calling
-// redrawPanel rather than sending a request the server would 400 on
-// anyway - see app/comics/page.tsx::redrawPanelAction.
-export const UNSAFE_REDRAW_KINDS = new Set(["sfx", "background"]);
+// Mirrors engine/comics_redraw.py's UNSAFE_REDRAW_KINDS - regions
+// classified this way are skipped before calling redrawPanel.
+// "sfx" was removed: the backend now implements a separate SFX rendering
+// strategy (_draw_sfx_region in comics_redraw.py) that scales text to
+// match the visual weight of the original artwork-integrated lettering,
+// rather than treating it as a speech bubble. Only "background" (decorative
+// text baked into the panel art, not in any bubble) remains blocked.
+export const UNSAFE_REDRAW_KINDS = new Set(["background"]);
 
 // Must match engine/comics_redraw.py's FONTS keys exactly - server/main.py's
 // comics_redraw_endpoint rejects any name not in that registry with a 400,

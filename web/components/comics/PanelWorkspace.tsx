@@ -288,7 +288,7 @@ export function PanelWorkspace({
                     active.ocrRegions?.map((region, i) => (
                       <div
                         key={i}
-                        title={`${region.text} (${region.confidence.toFixed(0)}% confidence)`}
+                        title={`${region.text} (${region.confidence.toFixed(0)}% confidence)${region.kind ? ` · ${region.kind}` : ""}`}
                         className="absolute border-2 border-accent/70 bg-accent/10"
                         style={{
                           left: `${(region.bbox.x / naturalSize.width) * 100}%`,
@@ -300,6 +300,21 @@ export function PanelWorkspace({
                         <span className="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] font-medium text-white">
                           {i + 1}
                         </span>
+                        {region.kind && region.kind !== "unknown" && region.kind !== "dialogue" && (
+                          <span
+                            className={`absolute -right-1 -top-2 rounded px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white ${
+                              region.kind === "sfx"
+                                ? "bg-orange-500"
+                                : region.kind === "narration"
+                                  ? "bg-purple-500"
+                                  : region.kind === "background"
+                                    ? "bg-gray-500"
+                                    : "bg-gray-400"
+                            }`}
+                          >
+                            {region.kind}
+                          </span>
+                        )}
                       </div>
                     ))}
                 </>

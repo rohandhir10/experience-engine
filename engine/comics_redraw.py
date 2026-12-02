@@ -62,7 +62,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import comics_inpaint, config
+from . import comics_bubble, comics_inpaint, config
 
 _FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 
@@ -74,7 +74,7 @@ _FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 # upstream license first - "reportedly open-source" is not good enough
 # (Komika Text, floated as an option in product discussion, was excluded
 # for exactly this reason: no confirmed OFL/similar license found for it).
-FONTS: dict[str, Path] = {
+_FONTS_BUNDLED: dict[str, Path] = {
     # Purpose-built for comic lettering (not just "not Comic Sans") -
     # the default for exactly that reason.
     "comic-neue": _FONT_DIR / "ComicNeue-Regular.ttf",
@@ -85,6 +85,24 @@ FONTS: dict[str, Path] = {
     # plain, neutral document font, no comic styling at all.
     "liberation-sans": _FONT_DIR / "LiberationSans-Regular.ttf",
 }
+
+# Optional fonts: not bundled by default (font files are large) but used
+# automatically when the file is present. To add:
+#
+#   Bangers (ideal for SFX / action lettering):
+#     Source: https://github.com/googlefonts/bangers
+#     License: OFL-1.1 (https://github.com/googlefonts/bangers/blob/main/OFL.txt)
+#     Install: copy Bangers-Regular.ttf to engine/assets/fonts/
+#
+# bangers is preferred over comic-neue-bold for SFX rendering when present.
+_FONTS_OPTIONAL_REGISTRY: dict[str, Path] = {
+    "bangers": _FONT_DIR / "Bangers-Regular.ttf",
+}
+_FONTS_OPTIONAL: dict[str, Path] = {
+    name: path for name, path in _FONTS_OPTIONAL_REGISTRY.items() if path.exists()
+}
+
+FONTS: dict[str, Path] = {**_FONTS_BUNDLED, **_FONTS_OPTIONAL}
 DEFAULT_FONT = "comic-neue"
 
 
@@ -130,6 +148,18 @@ _INPAINT_RADIUS = 3
 # for even the smallest legible text.
 _MIN_FONT_SIZE = 8
 _MAX_FONT_SIZE = 72
+
+# SFX are often very large visually — allow up to 200pt so an adapted
+# "BOOM" can fill the same visual weight as the original artwork-integrated
+# lettering. The dialogue cap (_MAX_FONT_SIZE) is kept lower because
+# oversized dialogue in a small bubble looks broken, while SFX that are
+# slightly too large is still legible.
+_MAX_SFX_FONT_SIZE = 200
+
+# Font preference order for SFX rendering — bangers is an action-lettering
+# font ideally suited for SFX (OFL; install per the comment in _FONTS_OPTIONAL_REGISTRY);
+# falls back to comic-neue bold when not present.
+_SFX_FONT_PREFERENCE = ["bangers", "comic-neue"]
 
 # Splits a region's pixels into a "dark" and a "light" cluster by
 # normalized luminance (0=black, 1=white) - see _estimate_text_color's
@@ -393,7 +423,11 @@ def _estimate_text_boldness(image: Image.Image, bbox: dict, font: str | None = N
     return abs(original_stroke - bold_stroke) < abs(original_stroke - regular_stroke)
 
 
-def build_region_mask(image_size: tuple[int, int], bboxes: list[dict]) -> Image.Image:
+def build_region_mask(
+    image_size: tuple[int, int],
+    bboxes: list[dict],
+    geometries: list[comics_bubble.BubbleGeometry] | None = None,
+) -> Image.Image:
     """The mask handed to whichever inpainter is configured: white over
     every text region, black everywhere the artwork must survive.
 
@@ -402,15 +436,27 @@ def build_region_mask(image_size: tuple[int, int], bboxes: list[dict]) -> Image.
     single pass; filling them one after another means the second pass
     reconstructs partly from the first pass's own synthetic pixels
     instead of from real artwork.
+
+    When `geometries` are provided, oval/thought/irregular bubbles get an
+    elliptical mask instead of a rectangular one. This preserves the bubble
+    border at the corners — a rectangular mask erases into those corners
+    and leaves a visible seam after reconstruction.
     """
     clamped = [
         _clamp_bbox(bbox, image_size, padding=comics_inpaint.MASK_PADDING_PX)
         for bbox in bboxes
     ]
+    if geometries is not None:
+        shapes = [g.shape for g in geometries]
+        return comics_inpaint.build_shaped_mask(image_size, clamped, shapes)
     return comics_inpaint.build_mask(image_size, clamped)
 
 
-def _inpaint_regions(image: Image.Image, bboxes: list[dict]) -> tuple[Image.Image, str]:
+def _inpaint_regions(
+    image: Image.Image,
+    bboxes: list[dict],
+    geometries: list[comics_bubble.BubbleGeometry] | None = None,
+) -> tuple[Image.Image, str]:
     """Erases every region, via the configured inpainter.
 
     Returns (image, method) - "remote" when a LaMa/IOPaint service did
@@ -419,7 +465,7 @@ def _inpaint_regions(image: Image.Image, bboxes: list[dict]) -> tuple[Image.Imag
     reports that upward rather than letting a silent quality difference
     look identical to a real reconstruction.
     """
-    mask = build_region_mask(image.size, bboxes)
+    mask = build_region_mask(image.size, bboxes, geometries)
     return comics_inpaint.inpaint_with_fallback(image, mask)
 
 
@@ -470,6 +516,21 @@ def _wrap_text(text: str, font: ImageFont.FreeTypeFont, max_width: int, draw: Im
     return lines
 
 
+_LINE_SPACING_FACTOR = 1.3  # inter-line spacing multiplier for dialogue text
+
+
+def _line_height(font: ImageFont.FreeTypeFont) -> int:
+    """Full typographic line height from font metrics.
+
+    font.getmetrics() returns (ascent, descent) where both are positive
+    integers; their sum is the full line height including descenders. This
+    is more accurate than getbbox("Ag") for consistent inter-line spacing
+    across lines with and without descenders.
+    """
+    ascent, descent = font.getmetrics()
+    return ascent + descent
+
+
 def _fit_text(
     text: str, box_width: int, box_height: int, draw: ImageDraw.ImageDraw, font_path: Path
 ) -> tuple[ImageFont.FreeTypeFont, list[str]]:
@@ -484,8 +545,7 @@ def _fit_text(
     for size in range(_MAX_FONT_SIZE, _MIN_FONT_SIZE - 1, -2):
         font = ImageFont.truetype(str(font_path), size)
         lines = _wrap_text(text, font, box_width, draw)
-        line_height = font.getbbox("Ag")[3] - font.getbbox("Ag")[1]
-        total_height = line_height * len(lines) * 1.2  # 1.2x for line spacing
+        total_height = _line_height(font) * len(lines) * _LINE_SPACING_FACTOR
         widest_line = max(draw.textlength(line, font=font) for line in lines)
         if total_height <= box_height and widest_line <= box_width:
             return font, lines
@@ -501,21 +561,37 @@ def _draw_text_in_region(
     color: tuple[int, int, int],
     font_path: Path = FONTS[DEFAULT_FONT],
     bold_font_path: Path | None = None,
+    usable_rect: tuple[int, int, int, int] | None = None,
 ) -> None:
     """Mutates `image` in place - draws centered, word-wrapped text into
     the (already-inpainted) region.
 
+    `usable_rect` overrides the raw bbox for typesetting when provided —
+    it is the bubble's actual interior (detected by comics_bubble.py),
+    which is narrower than the OCR bbox for oval bubbles and excludes the
+    border region entirely. Text placed at the OCR bbox edge risks
+    overlapping the border or the bubble tail; using the detected interior
+    prevents this. Falls back to a fixed-margin inset of the bbox when
+    None (or when confidence was too low to trust the detected geometry).
+
     `text` may contain **double-asterisk** emphasis markers (a comics
     Judge ruling's final_line, engine/prompts.py's _EMPHASIS_INSTRUCTION)
-    - those words are drawn in `bold_font_path` (falls back to the same
-    regular `font_path` when not given, e.g. a font with no bundled bold
-    weight - see FONTS_BOLD), every other word in the regular font.
-    Sizing/wrapping still runs on the plain, marker-stripped text via
-    the unmodified _fit_text - bold glyphs are usually only marginally
-    wider than regular at the same size, so measuring with the regular
-    font is a disclosed, deliberate approximation, not exact.
+    - those words are drawn in `bold_font_path`, every other word in the
+    regular font. Sizing/wrapping runs on the plain, marker-stripped text
+    — bold glyphs are only marginally wider than regular at the same size,
+    so measuring with the regular font is a deliberate approximation.
     """
-    left, top, right, bottom = _clamp_bbox(bbox, image.size)
+    if usable_rect is not None:
+        left, top, right, bottom = usable_rect
+        # Clamp to image bounds and ensure positive area
+        iw, ih = image.size
+        left, top = max(0, left), max(0, top)
+        right, bottom = min(iw, right), min(ih, bottom)
+        if right <= left or bottom <= top:
+            left, top, right, bottom = _clamp_bbox(bbox, image.size)
+    else:
+        left, top, right, bottom = _clamp_bbox(bbox, image.size)
+
     box_width, box_height = right - left, bottom - top
     draw = ImageDraw.Draw(image)
 
@@ -524,9 +600,9 @@ def _draw_text_in_region(
 
     font, lines = _fit_text(plain_text, box_width, box_height, draw, font_path)
     bold_font = ImageFont.truetype(str(bold_font_path or font_path), font.size)
-    line_height = font.getbbox("Ag")[3] - font.getbbox("Ag")[1]
-    total_height = line_height * len(lines) * 1.2
-    y = top + max(0, (box_height - total_height) / 2)
+    lh = _line_height(font)
+    total_height = lh * len(lines) * _LINE_SPACING_FACTOR
+    y = top + max(0.0, (box_height - total_height) / 2)
 
     token_iter = iter(tokens)
     space_width = draw.textlength(" ", font=font)
@@ -536,11 +612,91 @@ def _draw_text_in_region(
         line_width = sum(
             draw.textlength(word, font=f) for (word, _), f in zip(line_tokens, fonts)
         ) + space_width * max(0, len(line_tokens) - 1)
-        x = left + max(0, (box_width - line_width) / 2)
+        x = left + max(0.0, (box_width - line_width) / 2)
         for (word, _), f in zip(line_tokens, fonts):
             draw.text((x, y), word, font=f, fill=color)
             x += draw.textlength(word, font=f) + space_width
-        y += line_height * 1.2
+        y += lh * _LINE_SPACING_FACTOR
+
+
+def _resolve_sfx_font_path(bold: bool = True) -> Path:
+    """Picks the best available font for SFX rendering.
+
+    Preference: bangers (action-lettering OFL font, install per
+    _FONTS_OPTIONAL_REGISTRY comment) → comic-neue bold → comic-neue
+    regular. SFX are always rendered in the boldest available option
+    since they represent sound/impact, not quiet dialogue.
+    """
+    for name in _SFX_FONT_PREFERENCE:
+        if name in FONTS:
+            if bold and name in FONTS_BOLD:
+                return FONTS_BOLD[name]
+            return FONTS[name]
+    return FONTS[DEFAULT_FONT]
+
+
+def _draw_sfx_region(
+    image: Image.Image,
+    bbox: dict,
+    text: str,
+    color: tuple[int, int, int],
+    font_path: Path | None = None,
+    bold_font_path: Path | None = None,
+) -> None:
+    """Renders adapted SFX / expressive artwork-integrated text.
+
+    SFX rendering differs from dialogue in three key ways:
+    1. Font size scales to the bbox rather than fitting tightly — SFX are
+       large because they carry visual weight, not just semantic content.
+       Target: 60% of the smaller bbox dimension as the starting size.
+    2. Bold by default (SFX represent sound and impact).
+    3. An outline is added when the detected text color is light (the
+       original was likely white-on-dark), to maintain legibility against
+       complex inpainted backgrounds.
+
+    `font_path` and `bold_font_path` override the default SFX font when
+    provided; both fall back to _resolve_sfx_font_path.
+    """
+    left, top, right, bottom = _clamp_bbox(bbox, image.size)
+    box_w, box_h = right - left, bottom - top
+    if box_w <= 0 or box_h <= 0 or not text:
+        return
+
+    effective_font_path = bold_font_path or font_path or _resolve_sfx_font_path(bold=True)
+    draw = ImageDraw.Draw(image)
+
+    # Target size: 60% of the smaller dimension, then search downward
+    target_size = max(_MIN_FONT_SIZE, int(min(box_w, box_h) * 0.60))
+    chosen_font = None
+    for size in range(min(target_size, _MAX_SFX_FONT_SIZE), _MIN_FONT_SIZE - 1, -2):
+        font = ImageFont.truetype(str(effective_font_path), size)
+        text_w = draw.textlength(text, font=font)
+        _, top_off, _, bottom_off = draw.textbbox((0, 0), text, font=font)
+        text_h = bottom_off - top_off
+        if text_w <= box_w and text_h <= box_h:
+            chosen_font = font
+            break
+    if chosen_font is None:
+        chosen_font = ImageFont.truetype(str(effective_font_path), _MIN_FONT_SIZE)
+
+    text_w = draw.textlength(text, font=chosen_font)
+    _, top_off, _, bottom_off = draw.textbbox((0, 0), text, font=chosen_font)
+    text_h = bottom_off - top_off
+
+    x = left + max(0.0, (box_w - text_w) / 2)
+    y = top + max(0.0, (box_h - text_h) / 2) - top_off
+
+    # Outline when the text color is light (white-ish) — SFX on a
+    # complex inpainted background needs an outline for legibility.
+    r, g, b = color
+    is_light_text = (r + g + b) > 382  # > 50% average brightness
+    if is_light_text:
+        outline_color = (0, 0, 0)
+        for ox, oy in [(-2, 0), (2, 0), (0, -2), (0, 2),
+                       (-1, -1), (-1, 1), (1, -1), (1, 1)]:
+            draw.text((x + ox, y + oy), text, font=chosen_font, fill=outline_color)
+
+    draw.text((x, y), text, font=chosen_font, fill=color)
 
 
 def _rects_overlap(a: dict, b: dict) -> bool:
@@ -654,15 +810,32 @@ def redraw_panel(image_bytes: bytes, regions: list[dict], default_font: str | No
         _estimate_text_boldness(image, r["bbox"], r.get("font") or default_font) for r in regions
     ]
 
-    inpainted, _method = _inpaint_regions(image, bboxes)
+    # Detect bubble geometry for each region. Used for two purposes:
+    # 1. Shaped inpainting masks (elliptical for oval bubbles, preserving
+    #    the border rather than erasing into it).
+    # 2. Accurate typesetting area — text placed at the OCR bbox edge
+    #    overlaps the border; the detected interior avoids this.
+    geometries = [comics_bubble.detect_bubble_geometry(image, bbox) for bbox in bboxes]
 
-    for region, color, is_bold in zip(regions, text_colors, text_boldness):
+    inpainted, _method = _inpaint_regions(image, bboxes, geometries)
+
+    for region, color, is_bold, geom in zip(regions, text_colors, text_boldness, geometries):
         chosen_font = region.get("font") or default_font
         bold_font_path = _resolve_bold_font_path(chosen_font)
         font_path = bold_font_path if is_bold else _resolve_font_path(chosen_font)
-        _draw_text_in_region(
-            inpainted, region["bbox"], region["adapted_text"], color, font_path, bold_font_path
-        )
+        kind = (region.get("kind") or "").lower()
+
+        if kind == "sfx":
+            _draw_sfx_region(inpainted, region["bbox"], region["adapted_text"], color,
+                             font_path, bold_font_path)
+        else:
+            # Only trust the detected geometry when confidence is high enough
+            # to be sure the fill found the actual bubble interior.
+            usable = geom.usable_rect if geom.confidence >= 0.3 else None
+            _draw_text_in_region(
+                inpainted, region["bbox"], region["adapted_text"], color,
+                font_path, bold_font_path, usable_rect=usable,
+            )
 
     buffer = io.BytesIO()
     inpainted.save(buffer, format="PNG")
@@ -693,15 +866,24 @@ def redraw_panel_detailed(
         _estimate_text_boldness(image, r["bbox"], r.get("font") or default_font) for r in regions
     ]
 
-    inpainted, method = _inpaint_regions(image, bboxes)
+    geometries = [comics_bubble.detect_bubble_geometry(image, bbox) for bbox in bboxes]
+    inpainted, method = _inpaint_regions(image, bboxes, geometries)
 
-    for region, color, is_bold in zip(regions, text_colors, text_boldness):
+    for region, color, is_bold, geom in zip(regions, text_colors, text_boldness, geometries):
         chosen_font = region.get("font") or default_font
         bold_font_path = _resolve_bold_font_path(chosen_font)
         font_path = bold_font_path if is_bold else _resolve_font_path(chosen_font)
-        _draw_text_in_region(
-            inpainted, region["bbox"], region["adapted_text"], color, font_path, bold_font_path
-        )
+        kind = (region.get("kind") or "").lower()
+
+        if kind == "sfx":
+            _draw_sfx_region(inpainted, region["bbox"], region["adapted_text"], color,
+                             font_path, bold_font_path)
+        else:
+            usable = geom.usable_rect if geom.confidence >= 0.3 else None
+            _draw_text_in_region(
+                inpainted, region["bbox"], region["adapted_text"], color,
+                font_path, bold_font_path, usable_rect=usable,
+            )
 
     buffer = io.BytesIO()
     inpainted.save(buffer, format="PNG")

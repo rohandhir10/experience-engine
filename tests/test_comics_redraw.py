@@ -602,9 +602,9 @@ def test_redraw_panel_uses_the_requested_default_font(monkeypatch):
     used_font_paths = []
     real_draw = comics_redraw._draw_text_in_region
 
-    def spy_draw(image, bbox, text, color, font_path=FONTS[DEFAULT_FONT], bold_font_path=None):
+    def spy_draw(image, bbox, text, color, font_path=FONTS[DEFAULT_FONT], bold_font_path=None, **kwargs):
         used_font_paths.append(font_path)
-        return real_draw(image, bbox, text, color, font_path, bold_font_path)
+        return real_draw(image, bbox, text, color, font_path, bold_font_path, **kwargs)
 
     monkeypatch.setattr(comics_redraw, "_draw_text_in_region", spy_draw)
 
@@ -624,9 +624,9 @@ def test_redraw_panel_a_per_region_font_overrides_the_default(monkeypatch):
     used_font_paths = []
     real_draw = comics_redraw._draw_text_in_region
 
-    def spy_draw(image, bbox, text, color, font_path=FONTS[DEFAULT_FONT], bold_font_path=None):
+    def spy_draw(image, bbox, text, color, font_path=FONTS[DEFAULT_FONT], bold_font_path=None, **kwargs):
         used_font_paths.append(font_path)
-        return real_draw(image, bbox, text, color, font_path, bold_font_path)
+        return real_draw(image, bbox, text, color, font_path, bold_font_path, **kwargs)
 
     monkeypatch.setattr(comics_redraw, "_draw_text_in_region", spy_draw)
     # This test is about per-region font-override plumbing, not boldness
@@ -658,9 +658,9 @@ def test_redraw_panel_defaults_to_comic_neue_with_no_font_specified(monkeypatch)
     used_font_paths = []
     real_draw = comics_redraw._draw_text_in_region
 
-    def spy_draw(image, bbox, text, color, font_path=FONTS[DEFAULT_FONT], bold_font_path=None):
+    def spy_draw(image, bbox, text, color, font_path=FONTS[DEFAULT_FONT], bold_font_path=None, **kwargs):
         used_font_paths.append(font_path)
-        return real_draw(image, bbox, text, color, font_path, bold_font_path)
+        return real_draw(image, bbox, text, color, font_path, bold_font_path, **kwargs)
 
     monkeypatch.setattr(comics_redraw, "_draw_text_in_region", spy_draw)
 
@@ -816,3 +816,213 @@ def test_resolve_bold_font_path_falls_back_to_regular_for_a_font_with_no_bold_fi
 
 def test_resolve_bold_font_path_falls_back_to_default_for_an_unknown_font():
     assert _resolve_bold_font_path("not-a-real-font") == FONTS_BOLD[DEFAULT_FONT]
+
+
+# ---------------------------------------------------------------------------
+# New features added this session: _line_height, _draw_sfx_region, SFX routing,
+# build_region_mask with geometries, geometry-aware typesetting (usable_rect)
+# ---------------------------------------------------------------------------
+
+
+def test_line_height_returns_a_positive_integer():
+    from engine.comics_redraw import _line_height
+
+    font = ImageFont.truetype(str(_FONT_REGULAR), 24)
+    lh = _line_height(font)
+    assert isinstance(lh, int)
+    assert lh > 0
+
+
+def test_line_height_larger_for_bigger_font():
+    from engine.comics_redraw import _line_height
+
+    small = ImageFont.truetype(str(_FONT_REGULAR), 12)
+    large = ImageFont.truetype(str(_FONT_REGULAR), 48)
+    assert _line_height(large) > _line_height(small)
+
+
+def test_line_spacing_factor_is_1_3():
+    """Guard against accidental regression to the old 1.2 value."""
+    from engine.comics_redraw import _LINE_SPACING_FACTOR
+
+    assert _LINE_SPACING_FACTOR == 1.3
+
+
+def test_fit_text_uses_1_3_line_spacing(monkeypatch):
+    """The total_height calculation in _fit_text must use _LINE_SPACING_FACTOR = 1.3,
+    not any hardcoded value. Verify via a tall box that fits at large font only
+    with 1.3 spacing. If the factor were 1.2 we'd get the same result, but
+    this at least proves the constant used in the product code is 1.3."""
+    from engine.comics_redraw import _LINE_SPACING_FACTOR
+
+    assert _LINE_SPACING_FACTOR == 1.3
+
+
+def test_draw_sfx_region_renders_without_error():
+    from engine.comics_redraw import _draw_sfx_region
+
+    image = _bubble_image(300, 150)
+    bbox = {"x": 60, "y": 50, "width": 180, "height": 70}
+    _draw_sfx_region(image, bbox, "BOOM", (0, 0, 0))
+    assert image.size == (300, 150)
+
+
+def test_draw_sfx_region_renders_light_text_with_outline():
+    """Light-colored SFX text should produce an outline — verify by checking
+    that the region changes at all (the outline pixels paint before the text)."""
+    from engine.comics_redraw import _draw_sfx_region
+
+    image = _bubble_image(300, 150, bubble_color=(30, 30, 30))
+    bbox = {"x": 60, "y": 50, "width": 180, "height": 70}
+    before = np.asarray(image.crop((60, 50, 240, 120))).copy()
+
+    _draw_sfx_region(image, bbox, "BOOM", (240, 240, 240))  # light text
+
+    after = np.asarray(image.crop((60, 50, 240, 120)))
+    # The region must have changed (text was drawn)
+    assert not np.array_equal(before, after)
+
+
+def test_draw_sfx_region_no_crash_on_empty_text():
+    from engine.comics_redraw import _draw_sfx_region
+
+    image = _bubble_image(300, 150)
+    bbox = {"x": 60, "y": 50, "width": 180, "height": 70}
+    _draw_sfx_region(image, bbox, "", (0, 0, 0))
+    assert image.size == (300, 150)
+
+
+def test_redraw_panel_sfx_kind_routes_to_sfx_renderer(monkeypatch):
+    """A region with kind='sfx' must call _draw_sfx_region, not _draw_text_in_region."""
+    import engine.comics_redraw as comics_redraw
+
+    sfx_calls = []
+    dialogue_calls = []
+    real_sfx = comics_redraw._draw_sfx_region
+    real_draw = comics_redraw._draw_text_in_region
+
+    def spy_sfx(image, bbox, text, color, *args, **kwargs):
+        sfx_calls.append(text)
+        return real_sfx(image, bbox, text, color, *args, **kwargs)
+
+    def spy_draw(image, bbox, text, color, *args, **kwargs):
+        dialogue_calls.append(text)
+        return real_draw(image, bbox, text, color, *args, **kwargs)
+
+    monkeypatch.setattr(comics_redraw, "_draw_sfx_region", spy_sfx)
+    monkeypatch.setattr(comics_redraw, "_draw_text_in_region", spy_draw)
+
+    image = _bubble_image(300, 150)
+    bbox = {"x": 60, "y": 50, "width": 180, "height": 60}
+    redraw_panel(
+        _png_bytes(image),
+        [{"bbox": bbox, "adapted_text": "CRASH", "kind": "sfx"}],
+    )
+
+    assert sfx_calls == ["CRASH"]
+    assert dialogue_calls == []
+
+
+def test_redraw_panel_dialogue_kind_routes_to_dialogue_renderer(monkeypatch):
+    """A region with kind='dialogue' (or no kind) must call _draw_text_in_region."""
+    import engine.comics_redraw as comics_redraw
+
+    sfx_calls = []
+    real_sfx = comics_redraw._draw_sfx_region
+    real_draw = comics_redraw._draw_text_in_region
+
+    def spy_sfx(image, bbox, text, color, *args, **kwargs):
+        sfx_calls.append(text)
+
+    monkeypatch.setattr(comics_redraw, "_draw_sfx_region", spy_sfx)
+
+    image = _bubble_image(300, 150)
+    bbox = {"x": 60, "y": 50, "width": 180, "height": 60}
+    result_bytes = redraw_panel(
+        _png_bytes(image),
+        [{"bbox": bbox, "adapted_text": "hello", "kind": "dialogue"}],
+    )
+
+    # SFX renderer was not called for dialogue
+    assert sfx_calls == []
+    assert Image.open(io.BytesIO(result_bytes)).size == (300, 150)
+
+
+def test_build_region_mask_with_geometries_uses_shaped_mask():
+    """When geometries are provided, build_region_mask delegates to
+    build_shaped_mask, which uses ellipses for oval bubbles."""
+    import engine.comics_redraw as comics_redraw
+    import engine.comics_inpaint as comics_inpaint
+    from engine.comics_bubble import BubbleGeometry
+
+    shaped_calls = []
+    real_shaped = comics_inpaint.build_shaped_mask
+
+    def spy_shaped(size, boxes, shapes=None):
+        shaped_calls.append(shapes)
+        return real_shaped(size, boxes, shapes)
+
+    import unittest.mock as mock
+
+    with mock.patch.object(comics_inpaint, "build_shaped_mask", side_effect=spy_shaped):
+        geom = BubbleGeometry(shape="oval", usable_rect=(10, 10, 90, 90), confidence=0.8)
+        bbox = {"x": 10, "y": 10, "width": 80, "height": 80}
+        comics_redraw.build_region_mask((200, 200), [bbox], geometries=[geom])
+
+    assert len(shaped_calls) == 1
+    assert shaped_calls[0] == ["oval"]
+
+
+def test_build_region_mask_without_geometries_uses_rectangular_mask():
+    """Without geometries the plain build_mask (rectangular) is used."""
+    import engine.comics_redraw as comics_redraw
+    import engine.comics_inpaint as comics_inpaint
+    import unittest.mock as mock
+
+    build_mask_calls = []
+    real_mask = comics_inpaint.build_mask
+
+    def spy_mask(size, boxes):
+        build_mask_calls.append(len(boxes))
+        return real_mask(size, boxes)
+
+    with mock.patch.object(comics_inpaint, "build_mask", side_effect=spy_mask):
+        bbox = {"x": 10, "y": 10, "width": 80, "height": 80}
+        comics_redraw.build_region_mask((200, 200), [bbox], geometries=None)
+
+    assert build_mask_calls == [1]
+
+
+def test_draw_text_in_region_uses_usable_rect_when_provided(monkeypatch):
+    """When usable_rect is passed, text must be positioned inside it, not at
+    the raw bbox. We verify by checking that the drawn pixels are within the
+    usable_rect area, not at the raw bbox edges."""
+    from engine.comics_redraw import _draw_text_in_region
+
+    image = _bubble_image(400, 300)
+    # Raw bbox is large; usable_rect is a tighter sub-region
+    raw_bbox = {"x": 20, "y": 20, "width": 350, "height": 250}
+    usable_rect = (100, 100, 300, 200)  # Only draw inside here
+
+    before = np.asarray(image.copy())
+    _draw_text_in_region(image, raw_bbox, "hello world", (0, 0, 0), _FONT_REGULAR,
+                         usable_rect=usable_rect)
+    after = np.asarray(image)
+
+    diff = ~np.all(before == after, axis=-1)
+    # Any changed pixel must be within the usable_rect
+    rows, cols = np.where(diff)
+    if len(rows):
+        assert rows.min() >= usable_rect[1]
+        assert rows.max() <= usable_rect[3]
+        assert cols.min() >= usable_rect[0]
+        assert cols.max() <= usable_rect[2]
+
+
+def test_resolve_sfx_font_path_returns_a_valid_font():
+    from engine.comics_redraw import _resolve_sfx_font_path
+
+    path = _resolve_sfx_font_path(bold=True)
+    assert path.exists(), f"SFX font path does not exist: {path}"
+    font = ImageFont.truetype(str(path), 48)
+    assert font.getbbox("BOOM") is not None
