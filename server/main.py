@@ -271,7 +271,7 @@ SONG_JOB_TIMEOUT_SECONDS = int(os.environ.get("CASTIA_SONG_JOB_TIMEOUT_SECONDS",
 # 3-section song or 3-panel chapter, not the same flat price for wildly
 # different real compute.
 CREDITS_PER_SECTION = int(os.environ.get("CASTIA_CREDITS_PER_SECTION", "5"))
-CREDITS_PER_PANEL = int(os.environ.get("CASTIA_CREDITS_PER_PANEL", "10"))
+CREDITS_PER_PANEL = int(os.environ.get("CASTIA_CREDITS_PER_PANEL", "2"))
 # Per-API-key daily cap for the public /v1/* endpoints (server/api_keys.py) -
 # a separate dimension from CASTIA_DAILY_LIMIT above, which is per-IP and
 # only ever gates the anonymous browser flow. A real API caller is
