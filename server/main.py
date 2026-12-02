@@ -875,8 +875,20 @@ def _merge_vision_readings(ocr_result: dict, readings: list) -> dict:
         region["text_source"] = match.source
         region["kind"] = match.kind
         region["speaker"] = match.speaker
+        region["reading_index"] = (
+            match.reading.reading_index if match.reading else None
+        )
 
-    ocr_result["full_text"] = "\n\n".join(r["text"] for r in regions)
+    # Re-order full_text by vision-LLM reading_index (native reading order)
+    # rather than the geometric top-to-bottom order Cloud Vision emits.
+    # Regions without a reading_index sort to the end.
+    n = len(regions)
+    ordered = sorted(
+        enumerate(regions),
+        key=lambda pair: (pair[1]["reading_index"] or n + 1, pair[0]),
+    )
+    ocr_result["full_text"] = "\n\n".join(r["text"] for _, r in ordered if r["text"])
+    ocr_result["reading_order"] = [i for i, _ in ordered]
     ocr_result["vision_corrected_count"] = aligned.corrected_count
     # Text the model read that no OCR box matched - almost always a bubble
     # Cloud Vision missed entirely. Surfaced rather than dropped, but kept
