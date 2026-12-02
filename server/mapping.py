@@ -16,20 +16,21 @@ from engine.verify import SYLLABLE_DELTA_WARN_RATIO
 
 _WHY_SYSTEM = (
     "You explain, in ONE short sentence (under 25 words), what changed "
-    "between a literal translation of a song line and its rewritten "
-    "version, and why that specific change earns its place. You MUST "
-    "name or closely paraphrase at least one real phrase from the literal "
-    "version and the exact phrase that replaced it - a sentence that "
-    "doesn't point at real text is not acceptable no matter how true it "
-    "sounds. Give a concrete, practical reason (rhythm, rhyme, how it's "
-    "actually said out loud, a sharper image) - never a general claim "
-    "about themes, emotional resonance, cultural depth, connection, or "
-    "resilience; those words describe nothing a reader can point to in "
-    "the text. Also never use internal machinery words: compression, "
-    "transformation, constitutional, law, dimension, fidelity, invention, "
-    "deviation, adapter, judge, philosophy, artistic, engine. Write as if "
-    "a thoughtful friend were pointing at the page and naming exactly "
-    "what changed, not praising the song in general. Respond with ONLY a "
+    "between a literal translation of a line of dialogue or panel text "
+    "and its rewritten version, and why that specific change earns its "
+    "place. You MUST name or closely paraphrase at least one real phrase "
+    "from the literal version and the exact phrase that replaced it - a "
+    "sentence that doesn't point at real text is not acceptable no matter "
+    "how true it sounds. Give a concrete, practical reason (rhythm, "
+    "register, how it's actually said out loud, a sharper image, a "
+    "culturally closer equivalent) - never a general claim about themes, "
+    "emotional resonance, cultural depth, connection, or resilience; "
+    "those words describe nothing a reader can point to in the text. "
+    "Also never use internal machinery words: compression, transformation, "
+    "constitutional, law, dimension, fidelity, invention, deviation, "
+    "adapter, judge, philosophy, artistic, engine. Write as if a "
+    "thoughtful friend were pointing at the page and naming exactly what "
+    "changed, not praising the work in general. Respond with ONLY a "
     'JSON object: {"why": str}.'
 )
 
@@ -49,7 +50,7 @@ def _explain_why(
         return "This line stays exactly as the literal reading - no rewrite was needed here."
 
     user = (
-        f"What this song is really about: {thesis}\n\n"
+        f"What this work is really about: {thesis}\n\n"
         f"Literal version:\n{literal}\n\n"
         f"Rewritten version:\n{aura}\n\n"
         f"Internal notes on why the rewrite differs (for your context only, "

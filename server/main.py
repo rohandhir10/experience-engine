@@ -1309,14 +1309,19 @@ def _run_comics_adaptation(
     def on_bubble_done(bubble_id: str, result, index: int, total: int) -> None:
         literal = _translator_text(result)
         adapted = result.ruling.final_line
-        # A skipped (SFX/background) bubble's "literal" and "adapted"
-        # are both just the untranslated source text - there is no real
-        # translation for _explain_why (another LLM call) to explain,
-        # so use the skip reason directly rather than spending a call
-        # asking a model to narrate a no-op.
+        # Skip _explain_why for bubbles that don't go through the full
+        # Writers' Room pipeline: (1) skipped bubbles (background etc.)
+        # have no real translation to explain; (2) SFX bubbles go through
+        # translate_sfx (agent="sfx_translator") which has no Translator
+        # candidate, so _translator_text returns "" and _explain_why would
+        # compare "" vs the translated SFX and produce nonsense.
+        is_sfx = any(
+            getattr(c, "agent", "") == "sfx_translator"
+            for c in getattr(result, "candidates", [])
+        )
         why = (
             result.ruling.priority_tradeoffs_made
-            if getattr(result, "skipped", False)
+            if getattr(result, "skipped", False) or is_sfx
             else _explain_why(
                 client, dna.artistic_thesis, literal, adapted, result.ruling.priority_tradeoffs_made
             )
