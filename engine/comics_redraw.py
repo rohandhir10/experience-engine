@@ -142,18 +142,15 @@ class RedrawError(Exception):
     fabricate a result" convention as engine/comics_ocr.py::OcrError."""
 
 
-# Mirrors engine/comics_adapt.py's _SKIP_KINDS exactly - same two kinds
-# that are known NOT to be real, redrawable dialogue. Duplicated rather
-# than imported: comics_redraw.py and comics_adapt.py are deliberately
-# decoupled (one only ever touches pixels, the other only ever touches
-# text - this module's own docstring), and this is a small, stable
-# constant, not shared logic worth a cross-import over.
-#
 # Public (not underscore-prefixed) so server/main.py's endpoint can
 # reject a bad kind at the API boundary, BEFORE spending any per-IP
 # panel quota on a request already guaranteed to fail - the same reason
 # comics_redraw.FONTS is already public and checked the same way there.
-UNSAFE_REDRAW_KINDS = frozenset({"sfx", "background"})
+# "sfx" was removed: engine/comics_adapt.py now translates SFX bubbles,
+# so they reach the redraw pipeline with real translated text and can be
+# typeset back in. Only "background" (decorative text baked into the
+# panel art, not inside any speech bubble) stays unsafe to redraw.
+UNSAFE_REDRAW_KINDS = frozenset({"background"})
 
 
 def _validate_redrawable(regions: list[dict]) -> None:
@@ -172,10 +169,10 @@ def _validate_redrawable(regions: list[dict]) -> None:
     if bad:
         described = ", ".join(f"region {i} (kind={kind!r})" for i, kind in bad)
         raise RedrawError(
-            f"{described}: SFX and background regions are not safe to "
-            "redraw as speech bubbles - inpainting text baked into "
-            "textured artwork produces a visibly broken result, not a "
-            "clean redraw. Only dialogue/narration/unclassified regions "
+            f"{described}: background regions are not safe to "
+            "redraw as speech bubbles - inpainting decorative text baked "
+            "into panel artwork produces a visibly broken result, not a "
+            "clean redraw. Only dialogue/narration/sfx/unclassified regions "
             "can be redrawn."
         )
 

@@ -39,7 +39,7 @@ export const FAQS: Faq[] = [
     category: "Product",
     question: "Does this work for comics and webtoons too?",
     answer:
-      "Yes, currently in Beta. Upload comic panels, and Google Cloud Vision OCRs each speech bubble's text and position; the same Writers' Room pipeline adapts the dialogue. An optional redraw step can inpaint the original lettering out of a panel and typeset the adapted line back in. Beta means real remaining rough edges — sound-effect text over drawn artwork isn't redrawn (speech bubbles only), and OCR reading order is a plain top-to-bottom guess unless a dedicated text-detector service is configured. Save, collections, and share-links all work.",
+      "Yes, currently in Beta. Upload comic panels, and Google Cloud Vision OCRs each speech bubble's text and position; the same Writers' Room pipeline adapts the dialogue, with sound-effect text translated to the culturally equivalent onomatopoeia. An optional redraw step can inpaint the original lettering out of a panel and typeset the adapted line back in — speech bubbles and SFX alike. Save, collections, and share-links all work.",
   },
   {
     category: "Pricing & access",

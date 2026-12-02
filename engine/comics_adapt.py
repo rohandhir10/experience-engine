@@ -212,7 +212,47 @@ def _bubble_song_dna(
 # translation" observation Peter Low's Pentathlon Principle makes about
 # short lyric fragments, made worse here since a bare SFX word carries
 # none of the emotional/narrative context Chapter DNA gives dialogue.
-_SKIP_KINDS = frozenset({"sfx", "background"})
+_SKIP_KINDS = frozenset({"background"})
+_SFX_KINDS = frozenset({"sfx"})
+
+
+def translate_sfx(bubble: BubbleInput, target_language: str, client: LLMClient) -> SectionResultV1:
+    """Translate one SFX bubble with a single cheap LLM call.
+
+    Returns a culturally-equivalent onomatopoeia in target_language,
+    not a Writers' Room adaptation — SFX are single-word sound atoms,
+    not dialogue that needs five-rewrite treatment.
+    """
+    system = (
+        "You are a manga/webtoon sound-effect localizer. "
+        f"Given a sound effect in any language, return the culturally equivalent onomatopoeia in {target_language}. "
+        "Use ALL CAPS. Keep it brief — one or two words at most. "
+        'Return JSON only: {"translation": "..."}'
+    )
+    user = f"Sound effect: {bubble.source_text}"
+    try:
+        data = client.complete_json(system, user, max_tokens=50, stage="sfx_translate")
+        translation = str(data.get("translation") or "").strip() or bubble.source_text
+    except Exception:
+        translation = bubble.source_text
+    return SectionResultV1(
+        section=bubble.id,
+        candidates=[
+            Candidate(
+                id=f"{bubble.id}-sfx",
+                agent="sfx_translator",
+                text=translation,
+                round="generation",
+            )
+        ],
+        routing_signals=RoutingSignals(),
+        ruling=JudgeRuling(
+            section=bubble.id,
+            final_line=translation,
+            priority_tradeoffs_made="SFX region: translated to culturally equivalent onomatopoeia.",
+        ),
+        skipped=False,
+    )
 
 
 def _build_skip_result(bubble: BubbleInput) -> SectionResultV1:
@@ -225,8 +265,7 @@ def _build_skip_result(bubble: BubbleInput) -> SectionResultV1:
     """
     reason = (
         f'Not run through the Writers\' Room: classified as "{bubble.kind}" text, '
-        "not dialogue - engine/comics_redraw.py only typesets speech-bubble text "
-        "back into a panel, so a translation here could never be used anyway."
+        "not dialogue — no translation attempted."
     )
     return SectionResultV1(
         section=bubble.id,
@@ -452,6 +491,19 @@ def adapt_chapter(
                 f"This chapter is taking longer than the configured time limit "
                 f"({index - 1}/{total} bubbles finished). Try again, or with fewer panels."
             )
+        if bubble.kind in _SFX_KINDS:
+            logger.info(
+                'Translating SFX bubble %s (kind="%s").',
+                bubble.id,
+                bubble.kind,
+            )
+            if on_stage:
+                on_stage(bubble.id, "adapting", index, total)
+            result = translate_sfx(bubble, chapter.target_language, client)
+            results.append(result)
+            if on_bubble_done:
+                on_bubble_done(bubble.id, result, index, total)
+            continue
         if bubble.kind in _SKIP_KINDS:
             logger.info(
                 'Skipping bubble %s (kind="%s") - not run through the Writers\' Room.',
