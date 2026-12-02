@@ -993,6 +993,67 @@ def test_build_region_mask_without_geometries_uses_rectangular_mask():
     assert build_mask_calls == [1]
 
 
+def test_build_text_pixel_mask_covers_dark_ink_on_light_bubble():
+    """On a white bubble with black text, only the text pixels (dark) are
+    masked — the white bubble fill and any artwork outside the bbox stay
+    unmasked."""
+    from engine.comics_redraw import _build_text_pixel_mask
+
+    # 100×100 white image (the bubble interior)
+    image = Image.new("RGB", (100, 100), (255, 255, 255))
+    # Draw a small block of black text pixels in the centre
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([20, 20, 60, 60], fill=(10, 10, 10))
+
+    bbox = {"x": 10, "y": 10, "width": 80, "height": 80}
+    mask = _build_text_pixel_mask(image, [bbox], dilation_px=0)
+    mask_arr = np.asarray(mask)
+
+    # Text region (centre block) is masked
+    assert mask_arr[40, 40] > 0, "Text pixel should be masked"
+    # Corner of image (outside bbox) is not masked
+    assert mask_arr[0, 0] == 0, "Artwork pixel outside bbox must not be masked"
+    # White bubble fill (inside bbox but not text) is not masked
+    assert mask_arr[12, 12] == 0, "Bubble fill pixel must not be masked"
+
+
+def test_build_text_pixel_mask_covers_light_ink_on_dark_bubble():
+    """On a dark narration box with white text, only the light text pixels
+    are masked — the dark box fill stays intact."""
+    from engine.comics_redraw import _build_text_pixel_mask
+
+    image = Image.new("RGB", (100, 100), (20, 20, 20))  # dark background
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([30, 30, 70, 70], fill=(245, 245, 245))  # white text block
+
+    bbox = {"x": 20, "y": 20, "width": 60, "height": 60}
+    mask = _build_text_pixel_mask(image, [bbox], dilation_px=0)
+    mask_arr = np.asarray(mask)
+
+    assert mask_arr[50, 50] > 0, "White text pixel should be masked"
+    assert mask_arr[25, 25] == 0, "Dark background pixel must not be masked"
+
+
+def test_build_text_pixel_mask_dilation_catches_edges():
+    """Dilation must extend the mask beyond isolated text pixels so
+    antialiased edges are covered too."""
+    from engine.comics_redraw import _build_text_pixel_mask
+
+    image = Image.new("RGB", (100, 100), (255, 255, 255))
+    # Single dark pixel at (50, 50)
+    image.putpixel((50, 50), (5, 5, 5))
+
+    bbox = {"x": 40, "y": 40, "width": 20, "height": 20}
+    mask_no_dil = _build_text_pixel_mask(image, [bbox], dilation_px=0)
+    mask_dil = _build_text_pixel_mask(image, [bbox], dilation_px=3)
+
+    arr_no = np.asarray(mask_no_dil)
+    arr_di = np.asarray(mask_dil)
+
+    # Dilation extends the masked area beyond the single source pixel
+    assert arr_di.sum() > arr_no.sum(), "Dilation must expand the mask"
+
+
 def test_readable_color_substitutes_white_on_light_background():
     """White text on a beige background (dark-bubble inpaint artifact) must
     get a dark fallback."""

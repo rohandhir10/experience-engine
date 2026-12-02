@@ -452,19 +452,82 @@ def build_region_mask(
     return comics_inpaint.build_mask(image_size, clamped)
 
 
+def _build_text_pixel_mask(
+    image: Image.Image,
+    bboxes: list[dict],
+    dilation_px: int = 3,
+) -> Image.Image:
+    """Mask only the actual text ink pixels within each bbox.
+
+    Instead of masking whole rectangular regions (which erases bubble
+    borders and surrounding artwork), this detects dark ink on light
+    backgrounds — or light ink on dark backgrounds — and masks ONLY those
+    pixels. Telea then fills each masked pixel from its nearest unmasked
+    neighbours, which are the bubble's own fill colour, so the result is
+    a clean erase with the bubble shape 100% intact.
+
+    Dilation (default 3 px) catches antialiased text edges that sit between
+    the ink threshold and the background colour; without it a faint halo
+    of the original glyph would survive the inpaint.
+    """
+    import cv2
+
+    img_rgb = np.asarray(image.convert("RGB"), dtype=np.float32)
+    mask = np.zeros((image.height, image.width), dtype=np.uint8)
+
+    for bbox in bboxes:
+        try:
+            left, top, right, bottom = _clamp_bbox(bbox, image.size, padding=0)
+        except RedrawError:
+            continue
+
+        crop = img_rgb[top:bottom, left:right]
+        if crop.size == 0:
+            continue
+
+        luminance = (
+            0.299 * crop[:, :, 0]
+            + 0.587 * crop[:, :, 1]
+            + 0.114 * crop[:, :, 2]
+        )
+        mean_lum = float(luminance.mean())
+
+        if mean_lum > 128:
+            # Light bubble interior — text is dark ink
+            text_px = (luminance < 160).astype(np.uint8)
+        else:
+            # Dark bubble / narration box — text is light ink
+            text_px = (luminance > 96).astype(np.uint8)
+
+        if dilation_px > 0:
+            k = dilation_px * 2 + 1
+            kernel = np.ones((k, k), np.uint8)
+            text_px = cv2.dilate(text_px, kernel, iterations=1)
+
+        mask[top:bottom, left:right] = np.maximum(
+            mask[top:bottom, left:right], text_px
+        )
+
+    return Image.fromarray(mask * 255, mode="L")
+
+
 def _inpaint_regions(
     image: Image.Image,
     bboxes: list[dict],
 ) -> tuple[Image.Image, str]:
-    """Erases every region, via the configured inpainter.
+    """Erases every region's text ink, via the configured inpainter.
+
+    Uses _build_text_pixel_mask so only the actual text ink pixels are
+    masked — the bubble border, oval shape, and surrounding artwork are
+    never touched. Telea fills each masked pixel from the nearest unmasked
+    neighbours (the bubble's own fill colour), giving a clean erase with
+    the bubble shape fully preserved.
 
     Returns (image, method) - "remote" when a LaMa/IOPaint service did
     the work, "local" for the OpenCV Telea fallback, "none" when nothing
-    could be erased and the original came back untouched. The caller
-    reports that upward rather than letting a silent quality difference
-    look identical to a real reconstruction.
+    could be erased and the original came back untouched.
     """
-    mask = build_region_mask(image.size, bboxes)
+    mask = _build_text_pixel_mask(image, bboxes)
     return comics_inpaint.inpaint_with_fallback(image, mask)
 
 
