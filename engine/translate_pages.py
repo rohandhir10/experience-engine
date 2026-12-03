@@ -96,14 +96,17 @@ def translate(text: str) -> str | None:
         import anthropic
         client = anthropic.Anthropic()
         msg = client.messages.create(
-            model="claude-haiku-4-5",
-            max_tokens=200,
+            model="claude-haiku-5-5",
+            max_tokens=120,
             messages=[{
                 "role": "user",
                 "content": (
-                    f"Translate this manga Japanese to natural English. "
-                    f"Keep it short and punchy, preserve line breaks if present. "
-                    f"Return ONLY the translation, nothing else.\n\n{t}"
+                    "You are a professional manga letterer. Translate the following "
+                    "Japanese dialogue into idiomatic English suitable for speech bubbles. "
+                    "Rules: short and punchy (match the syllable energy), natural spoken "
+                    "register, no filler words, no explanatory additions. "
+                    "Return ONLY the translated text, nothing else.\n\n"
+                    f"{t}"
                 )
             }]
         )
@@ -404,8 +407,8 @@ def find_bubble_interior(gray: np.ndarray, contour: np.ndarray, bbox: tuple
     bx1, by1 = int(xs.max()) + 1, int(ys.max()) + 1
     bw, bh = bx1 - bx0, by1 - by0
 
-    # Erode for text safety margin.  Cap margin so narrow balloons don't collapse.
-    margin = max(5, min(bw // 8, bh // 8, 18))
+    # Erode for text safety margin.  Cap at 12px so narrow balloons keep usable area.
+    margin = max(4, min(bw // 10, bh // 10, 12))
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (margin * 2 + 1, margin * 2 + 1))
     eroded = cv2.erode(interior, k)
 
@@ -539,6 +542,9 @@ def render_translation(pil_img: Image.Image, translation: str,
     if bw < 10 or bh < 10:
         return pil_img
 
+    # Manga standard: all-caps lettering
+    translation = translation.upper()
+
     # Use 95% of text_bbox width — the erosion margin in find_bubble_interior
     # already provides safety; a tighter cut here forces single-word-per-line
     # wrapping when multi-word pairs are just 1-2px over the smaller target.
@@ -561,7 +567,7 @@ def render_translation(pil_img: Image.Image, translation: str,
     best_line_h = 0
     best_leading = 0
 
-    for font_size in range(28, 6, -1):
+    for font_size in range(40, 6, -1):
         font    = load_font(font_size)
         leading = max(2, int(font_size * 0.22))
 
