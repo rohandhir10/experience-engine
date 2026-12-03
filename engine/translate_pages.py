@@ -567,14 +567,23 @@ def render_translation(pil_img: Image.Image, translation: str,
     best_line_h = 0
     best_leading = 0
 
-    for font_size in range(40, 6, -1):
+    # Cap font size by word count so long dialogue stays readable, not giant.
+    # 1-word shouts can go large; each extra word tightens the ceiling.
+    n_words = len(words)
+    font_ceiling = {1: 36, 2: 28, 3: 22, 4: 18, 5: 16}.get(n_words, 13)
+
+    for font_size in range(font_ceiling, 6, -1):
         font    = load_font(font_size)
         leading = max(2, int(font_size * 0.22))
 
-        # Try wrapping at different max-word counts per line
-        # (fewer words per line = more lines but narrower; more = wider but fewer lines)
+        # Try wrapping at different max-word counts per line.
+        # Never use single-word-per-line for multi-word translations:
+        # it always looks like stacked bullet points, not lettering.
         found = False
-        for max_words in range(len(words), 0, -1):
+        # Allow 1-per-line for 1-2 word translations (narrow emphasis bubbles);
+        # for longer phrases it always looks like a stacked list.
+        min_words_per_line = 1 if n_words <= 2 else 2
+        for max_words in range(n_words, min_words_per_line - 1, -1):
             # Build lines greedily up to max_words per line
             lines: list[str] = []
             cur: list[str] = []
