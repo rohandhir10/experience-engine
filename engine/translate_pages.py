@@ -2,7 +2,7 @@
 Full manga translation pipeline using LaMa inpainting.
 Steps per page:
   1. manga-ocr: detect + read Japanese text regions
-  2. translate via Claude API (fallback: rule-based dict)
+  2. translate via OpenAI gpt-4o-mini (fallback: rule-based dict)
   3. LaMa ONNX: clean the text from each bubble
   4. PIL: render English translation centered in each bubble
   5. Output comparison strip
@@ -18,9 +18,11 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import sys
 import textwrap
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import cv2
@@ -32,6 +34,55 @@ IMG_DIR  = SCRATCH.parent / "images"
 ONNX_PATH = SCRATCH / "models/lama-manga.onnx"
 OUT_DIR   = Path("/tmp/castia_translate")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# ── Cost management ──────────────────────────────────────────────────────────
+BUDGET_CAP   = 1.00          # USD — stop translating if accumulated cost exceeds this
+CACHE_PATH   = OUT_DIR / "translation_cache.json"
+# gpt-4o-mini pricing (USD per 1M tokens)
+_PRICE_IN  = 0.15 / 1_000_000
+_PRICE_OUT = 0.60 / 1_000_000
+
+class BudgetExceeded(RuntimeError):
+    pass
+
+class _CostTracker:
+    def __init__(self):
+        self.total_in  = 0   # tokens
+        self.total_out = 0
+        self.spent     = 0.0 # USD
+
+    def add(self, in_tok: int, out_tok: int):
+        cost = in_tok * _PRICE_IN + out_tok * _PRICE_OUT
+        self.total_in  += in_tok
+        self.total_out += out_tok
+        self.spent     += cost
+        if self.spent > BUDGET_CAP:
+            raise BudgetExceeded(
+                f"Budget cap ${BUDGET_CAP:.2f} exceeded (spent ${self.spent:.4f})"
+            )
+        return cost
+
+    def summary(self) -> str:
+        return (f"tokens in={self.total_in} out={self.total_out} | "
+                f"cost=${self.spent:.4f} / cap=${BUDGET_CAP:.2f}")
+
+_cost = _CostTracker()
+
+
+def _load_cache() -> dict:
+    try:
+        return json.loads(CACHE_PATH.read_text()) if CACHE_PATH.exists() else {}
+    except Exception:
+        return {}
+
+def _save_cache(cache: dict):
+    try:
+        CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False, indent=2))
+    except Exception:
+        pass
+
+_trans_cache: dict = _load_cache()
+
 
 FONT_PATHS = [
     Path("/Users/rohandhir/Downloads/experience-engine/engine/assets/fonts/ComicNeue-Bold.ttf"),
@@ -89,30 +140,57 @@ KNOWN_P2 = [
 
 def translate(text: str) -> str | None:
     t = text.strip()
+
+    # 1. Hardcoded dictionary
     if t in ALL_TRANS:
         return ALL_TRANS[t]
-    # Try Claude API
+
+    # 2. Disk cache — don't pay twice for the same text
+    if t in _trans_cache:
+        return _trans_cache[t]
+
+    # 3. Skip sound effects / trivial fragments (< 3 meaningful CJK chars)
+    cjk = sum(1 for c in t if '一' <= c <= '鿿' or '぀' <= c <= 'ヿ')
+    if cjk < 3:
+        return f"[{t}]"
+
     try:
-        import anthropic
-        client = anthropic.Anthropic()
-        msg = client.messages.create(
-            model="claude-haiku-5-5",
+        import openai
+        client = openai.OpenAI()
+        resp = client.chat.completions.create(
+            model="gpt-4o-mini",
             max_tokens=120,
-            messages=[{
-                "role": "user",
-                "content": (
-                    "You are a professional manga letterer. Translate the following "
-                    "Japanese dialogue into idiomatic English suitable for speech bubbles. "
-                    "Rules: short and punchy (match the syllable energy), natural spoken "
-                    "register, no filler words, no explanatory additions. "
-                    "Return ONLY the translated text, nothing else.\n\n"
-                    f"{t}"
-                )
-            }]
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a professional manga letterer. Translate Japanese dialogue "
+                        "into idiomatic English suitable for speech bubbles. "
+                        "Rules: short and punchy (match the syllable energy), natural spoken "
+                        "register, no filler words, no explanatory additions. "
+                        "Return ONLY the translated text, nothing else."
+                    ),
+                },
+                {"role": "user", "content": t},
+            ],
         )
-        return msg.content[0].text.strip()
-    except Exception:
-        pass
+        result = resp.choices[0].message.content.strip()
+        # Track cost using real token counts from the API response
+        usage = resp.usage
+        if usage:
+            cost = _cost.add(usage.prompt_tokens, usage.completion_tokens)
+        # Cache to disk so re-runs are free
+        _trans_cache[t] = result
+        _save_cache(_trans_cache)
+        return result
+    except BudgetExceeded:
+        raise  # propagate immediately — stop the whole pipeline
+    except Exception as e:
+        err = str(e)
+        # Billing errors: stop immediately rather than making 50+ more failed calls
+        if "credit_balance_exhausted" in err or "insufficient_quota" in err:
+            raise BudgetExceeded(f"OpenAI credits exhausted: {err}")
+        print(f"    [translate error: {e}]")
     return f"[{t}]"
 
 
@@ -746,11 +824,30 @@ def process_page(img_path: Path, page_name: str, lama: LaMa,
     for r in regions:
         print(f"    [{r['bbox']}] '{r['text']}'")
 
-    # ── Translate ──
+    # ── Translate (parallel) ──
     print("  Translating...")
-    for r in regions:
-        r["en"] = translate(r["text"])
-        print(f"    '{r['text']}' → '{r['en']}'")
+    cost_before = _cost.spent
+    def _tx(r):
+        try:
+            r["en"] = translate(r["text"])
+        except BudgetExceeded:
+            r["en"] = f"[{r['text']}]"
+            r["_budget_hit"] = True
+        return r
+
+    budget_hit = False
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futs = {pool.submit(_tx, r): r for r in regions}
+        for fut in as_completed(futs):
+            r = fut.result()
+            print(f"    '{r['text']}' → '{r['en']}'")
+            if r.get("_budget_hit"):
+                budget_hit = True
+
+    page_cost = _cost.spent - cost_before
+    print(f"  Translation cost: ${page_cost:.4f} (total ${_cost.spent:.4f} / cap ${BUDGET_CAP:.2f})")
+    if budget_hit:
+        print("  ⚠️  Budget cap hit — remaining bubbles skipped")
 
     # ── Save OCR annotation ──
     ocr_vis = img_rgb.copy()
@@ -931,23 +1028,32 @@ def process_page(img_path: Path, page_name: str, lama: LaMa,
 
 
 def main():
+    import sys
+    # Accept optional list of webp filenames as args, e.g. "4.webp 5.webp"
+    files = sys.argv[1:] if len(sys.argv) > 1 else ["1.webp", "2.webp"]
+
     print("Loading LaMa...")
     lama = LaMa(ONNX_PATH)
     print("  LaMa ready (CPU)")
 
     page_known = {2: KNOWN_P2}
     outputs = []
-    for idx, fname in enumerate(["1.webp","2.webp"], 1):
+    for fname in files:
         img_path = IMG_DIR / fname
         if not img_path.exists():
             print(f"  MISSING: {img_path}")
             continue
-        out = process_page(img_path, f"page{idx}", lama, known_regions=page_known.get(idx))
+        page_name = fname.rsplit(".", 1)[0]  # e.g. "4" from "4.webp"
+        idx = int(page_name) if page_name.isdigit() else 0
+        out = process_page(img_path, f"page{page_name}", lama,
+                           known_regions=page_known.get(idx))
         outputs.append(out)
 
     print(f"\nDone. Outputs in {OUT_DIR}")
     for o in outputs:
         print(f"  {o}")
+    print(f"\nCost summary: {_cost.summary()}")
+    print(f"Cache entries: {len(_trans_cache)} (saved to {CACHE_PATH})")
 
 
 if __name__ == "__main__":
