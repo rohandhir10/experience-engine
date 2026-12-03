@@ -530,12 +530,66 @@ def load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
+_draw_tmp = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+
+MIN_FONT = 9  # absolute floor — never render smaller than this
+
+
+def _find_font_size(translation_upper: str, bbox: tuple,
+                    min_font: int = 6) -> int | None:
+    """Pure dry-run: return the largest font size that fits translation_upper
+    inside bbox, or None if even min_font doesn't fit.
+
+    Mirrors the sizing logic in render_translation so the two functions
+    always agree on what 'fits'.
+    """
+    x0, y0, x1, y1 = bbox
+    bw, bh = x1 - x0, y1 - y0
+    if bw < 10 or bh < 10:
+        return None
+    target_w = int(bw * 0.95)
+    target_h = int(bh * 0.90)
+    words = translation_upper.split()
+    if not words:
+        return None
+    n_words = len(words)
+    font_ceiling = {1: 36, 2: 28, 3: 22, 4: 18, 5: 16}.get(n_words, 13)
+    min_words_per_line = 1 if n_words <= 2 else 2
+    for font_size in range(font_ceiling, min_font - 1, -1):
+        font = load_font(font_size)
+        leading = max(2, int(font_size * 0.22))
+        for max_words in range(n_words, min_words_per_line - 1, -1):
+            lines: list[str] = []
+            cur: list[str] = []
+            for w in words:
+                cur.append(w)
+                if len(cur) >= max_words:
+                    lines.append(" ".join(cur))
+                    cur = []
+            if cur:
+                lines.append(" ".join(cur))
+            line_h = 0
+            max_lw = 0
+            for ln in lines:
+                tb = _draw_tmp.textbbox((0, 0), ln, font=font)
+                max_lw = max(max_lw, tb[2] - tb[0])
+                line_h = max(line_h, tb[3] - tb[1])
+            total_h = line_h * len(lines) + leading * max(0, len(lines) - 1)
+            if max_lw <= target_w and total_h <= target_h:
+                return font_size
+    return None
+
+
 def render_translation(pil_img: Image.Image, translation: str,
-                       bbox: tuple, gray: np.ndarray) -> Image.Image:
+                       bbox: tuple, gray: np.ndarray,
+                       min_font: int = 6) -> Image.Image:
     """Render English text centered inside bbox on pil_img.
 
     Uses pixel-precise fitting: for each font size (large→small) tries multiple
     word-wrap widths until the wrapped block fits inside the balloon area.
+
+    min_font: soft floor from the page-level normalisation pass; ensures narrow
+    bubbles don't render dramatically smaller than the rest of the page.
     """
     x0,y0,x1,y1 = bbox
     bw, bh = x1-x0, y1-y0
@@ -561,7 +615,6 @@ def render_translation(pil_img: Image.Image, translation: str,
     if not words:
         return pil_img
 
-    draw_tmp = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     best_font  = None
     best_lines: list[str] = []
     best_line_h = 0
@@ -572,19 +625,17 @@ def render_translation(pil_img: Image.Image, translation: str,
     n_words = len(words)
     font_ceiling = {1: 36, 2: 28, 3: 22, 4: 18, 5: 16}.get(n_words, 13)
 
-    for font_size in range(font_ceiling, 6, -1):
+    # min_font is the page-level normalisation floor; we try down to it first.
+    # If nothing fits, we continue to 6 so we always render something.
+    effective_min = max(min_font, 6)
+
+    for font_size in range(font_ceiling, effective_min - 1, -1):
         font    = load_font(font_size)
         leading = max(2, int(font_size * 0.22))
 
-        # Try wrapping at different max-word counts per line.
-        # Never use single-word-per-line for multi-word translations:
-        # it always looks like stacked bullet points, not lettering.
         found = False
-        # Allow 1-per-line for 1-2 word translations (narrow emphasis bubbles);
-        # for longer phrases it always looks like a stacked list.
         min_words_per_line = 1 if n_words <= 2 else 2
         for max_words in range(n_words, min_words_per_line - 1, -1):
-            # Build lines greedily up to max_words per line
             lines: list[str] = []
             cur: list[str] = []
             for w in words:
@@ -595,11 +646,10 @@ def render_translation(pil_img: Image.Image, translation: str,
             if cur:
                 lines.append(" ".join(cur))
 
-            # Measure
             line_h  = 0
             max_lw  = 0
             for ln in lines:
-                tb = draw_tmp.textbbox((0, 0), ln, font=font)
+                tb = _draw_tmp.textbbox((0, 0), ln, font=font)
                 max_lw  = max(max_lw, tb[2] - tb[0])
                 line_h  = max(line_h,  tb[3] - tb[1])
             total_h = line_h * len(lines) + leading * max(0, len(lines) - 1)
@@ -610,16 +660,50 @@ def render_translation(pil_img: Image.Image, translation: str,
                 best_line_h = line_h
                 best_leading = leading
                 found = True
-                break   # found a wrap that fits at this font_size
+                break
 
         if found:
-            break       # don't try smaller fonts
+            break
 
-    # Fallback: use whatever we have (smallest font, all words on as few lines as possible)
+    # If the normalisation floor was too tight, fall back without the floor
+    # so we always render something (even if slightly small).
+    if best_font is None and effective_min > 6:
+        for font_size in range(effective_min - 1, 6, -1):
+            font    = load_font(font_size)
+            leading = max(2, int(font_size * 0.22))
+            found = False
+            min_words_per_line = 1 if n_words <= 2 else 2
+            for max_words in range(n_words, min_words_per_line - 1, -1):
+                lines = []
+                cur = []
+                for w in words:
+                    cur.append(w)
+                    if len(cur) >= max_words:
+                        lines.append(" ".join(cur))
+                        cur = []
+                if cur:
+                    lines.append(" ".join(cur))
+                line_h = max_lw = 0
+                for ln in lines:
+                    tb = _draw_tmp.textbbox((0, 0), ln, font=font)
+                    max_lw = max(max_lw, tb[2] - tb[0])
+                    line_h = max(line_h, tb[3] - tb[1])
+                total_h = line_h * len(lines) + leading * max(0, len(lines) - 1)
+                if max_lw <= target_w and total_h <= target_h:
+                    best_font = font
+                    best_lines = lines
+                    best_line_h = line_h
+                    best_leading = leading
+                    found = True
+                    break
+            if found:
+                break
+
+    # Absolute fallback
     if best_font is None:
         best_font    = load_font(7)
         best_lines   = [translation]
-        tb = draw_tmp.textbbox((0, 0), translation, font=best_font)
+        tb = _draw_tmp.textbbox((0, 0), translation, font=best_font)
         best_line_h  = tb[3] - tb[1]
         best_leading = 1
 
@@ -795,6 +879,28 @@ def process_page(img_path: Path, page_name: str, lama: LaMa,
     # Save reconstructed (Japanese cleared, English not yet rendered)
     cv2.imwrite(str(OUT_DIR/f"{page_name}_reconstructed.png"), result_bgr)
 
+    # ── Page-level font normalisation ──
+    # Dry-run all bubbles to find the natural font size for each; take the
+    # median as the page baseline so narrow bubbles (TETSUO!, THAT BASTARD!)
+    # don't render at dramatically smaller sizes than the rest of the page.
+    opt_sizes: list[int] = []
+    for r in regions:
+        en = r.get("en", "")
+        if not en or en.startswith("["):
+            continue
+        rb = r.get("_text_bbox", r["bbox"])
+        s = _find_font_size(en.upper(), rb)
+        if s is not None:
+            opt_sizes.append(s)
+    if opt_sizes:
+        opt_sizes.sort()
+        page_base = opt_sizes[len(opt_sizes) // 2]
+        min_font = max(MIN_FONT, page_base - 2)
+        print(f"  Font normalisation: sizes={opt_sizes} → page_base={page_base}, min_font={min_font}")
+    else:
+        min_font = MIN_FONT
+        print(f"  Font normalisation: no bubbles → min_font={min_font}")
+
     # ── Render English text ──
     result_pil = Image.fromarray(cv2.cvtColor(result_bgr, cv2.COLOR_BGR2RGB))
     # Keep original gray for color-detection (the original bubble background color,
@@ -805,7 +911,8 @@ def process_page(img_path: Path, page_name: str, lama: LaMa,
         if en and not en.startswith("["):
             # Use the precise interior text_bbox when available; fall back to OCR bbox
             render_bbox = r.get("_text_bbox", r["bbox"])
-            result_pil = render_translation(result_pil, en, render_bbox, orig_gray)
+            result_pil = render_translation(result_pil, en, render_bbox, orig_gray,
+                                            min_font=min_font)
 
     # ── Side-by-side ──
     orig_arr   = np.array(img_pil)
