@@ -14,7 +14,7 @@ import io
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from engine import comics_inpaint, comics_redraw
 from engine import config as engine_config
@@ -473,7 +473,9 @@ def test_a_configured_url_builds_the_remote_inpainter(monkeypatch):
 def test_redraw_reports_which_inpainter_produced_the_result(monkeypatch):
     monkeypatch.setattr(comics_inpaint, "build_inpainter", lambda: LocalInpainter())
     panel = _panel(200, 120)
-    panel.paste((0, 0, 0), (20, 20, 120, 60))
+    # Use actual glyphs, not a uniform black rectangle: the redraw path
+    # deliberately masks detected ink pixels and leaves uniform regions alone.
+    ImageDraw.Draw(panel).text((35, 28), "HELLO", fill=(0, 0, 0))
 
     _png, method = comics_redraw.redraw_panel_detailed(
         _png_bytes(panel),
@@ -487,6 +489,7 @@ def test_redraw_uses_a_remote_service_when_one_is_configured(monkeypatch, stub_p
 
     monkeypatch.setattr(config, "INPAINT_URL", "http://lama.internal/inpaint")
     panel = _panel(200, 120)
+    ImageDraw.Draw(panel).text((35, 28), "HELLO", fill=(0, 0, 0))
     stub_post(
         response=_StubResponse(
             content=_png_bytes(_panel(200, 120, color=(240, 240, 240))),
@@ -507,7 +510,7 @@ def test_redraw_still_succeeds_when_the_remote_service_is_down(monkeypatch, stub
     monkeypatch.setattr(config, "INPAINT_URL", "http://lama.internal/inpaint")
     stub_post(error=RuntimeError("down"))
     panel = _panel(200, 120)
-    panel.paste((0, 0, 0), (20, 20, 120, 60))
+    ImageDraw.Draw(panel).text((35, 28), "HELLO", fill=(0, 0, 0))
 
     png, method = comics_redraw.redraw_panel_detailed(
         _png_bytes(panel),
