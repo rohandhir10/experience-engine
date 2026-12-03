@@ -8,12 +8,15 @@ import { contentByKind } from "@/lib/content";
 import { breadcrumbJsonLd, webPageJsonLd } from "@/lib/schema";
 import { FOUNDER_NAME } from "@/lib/seo";
 
-const posts = contentByKind("blog").slice().sort((a, b) => (a.publishedDate < b.publishedDate ? 1 : -1));
+const posts = contentByKind("blog")
+  .filter((post) => post.slug !== "why-literal-translation-breaks-song-lyrics")
+  .slice()
+  .sort((a, b) => (a.publishedDate < b.publishedDate ? 1 : -1));
 
 export const metadata = {
   title: "Blog",
   description:
-    "Research-grounded writing on translation, localization, and what makes a lyric or a comic line's adaptation actually good.",
+    "Research-grounded writing on translation, localization, and what makes a comic or webtoon line's adaptation actually good.",
   alternates: { canonical: "/blog" },
 };
 

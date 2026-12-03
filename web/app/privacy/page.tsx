@@ -38,7 +38,7 @@ export default function PrivacyPage() {
                 <strong className="text-ink dark:text-ink-dark">Account info</strong> — email address and display name (from Google sign-in, or the email you register with directly); a hashed password if you sign up with email/password (the plaintext password is never stored); email-verification status.
               </li>
               <li>
-                <strong className="text-ink dark:text-ink-dark">Content you submit</strong> — lyrics or dialogue text, and comic panel images, for the purpose of generating an adaptation.
+                <strong className="text-ink dark:text-ink-dark">Content you submit</strong> — dialogue text and comic panel images, for the purpose of generating an adaptation.
               </li>
               <li>
                 <strong className="text-ink dark:text-ink-dark">Payment metadata</strong> — where paid credit purchases are live, transaction identifiers and amounts from our payment processor. We do not receive or store your full card number; that's handled entirely by the payment processor.

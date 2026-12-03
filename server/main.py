@@ -108,6 +108,7 @@ from engine.chapter_dna import generate_chapter_dna
 from engine.comics_adapt import ChapterTimeoutError, adapt_chapter, character_bible_updates, merge_character_bible
 from engine.comics_ocr import OcrError
 from engine import comics_redraw
+from engine import comics_qa
 from engine.comics_redraw import RedrawError, redraw_panel_detailed
 from engine.llm_client import LLMError, create_default_client, create_vision_client
 from engine.models import SUPPORTED_LANGUAGES, BubbleInput, ChapterInput, SectionInput, SongInput
@@ -1040,6 +1041,9 @@ def comics_redraw_endpoint(
     result = {
         "image_base64": base64.b64encode(result_bytes).decode("ascii"),
         "inpaint_method": inpaint_method,
+        # Deterministic, zero-LLM-cost checks make obvious lettering risks
+        # visible to a publisher/editor before export.
+        "quality": comics_qa.inspect_redraw_request(image_bytes, region_dicts, default_font),
     }
     cache.set(result_id, result)
     return {**result, "id": result_id}
@@ -1262,6 +1266,7 @@ def _run_comics_adaptation(
     docstring for why this exists on top of every individual LLM call
     already having its own timeout.
     """
+    wall_started = time.perf_counter()
     chapter = ChapterInput(
         source_language=request.source_language,
         target_language=request.target_language,
@@ -1285,7 +1290,47 @@ def _run_comics_adaptation(
     _report_progress(0, len(non_empty_panels), "Reading chapter…")
 
     client = create_default_client()
-    dna = generate_chapter_dna(chapter, client)
+    dna_cache_id = cache.comics_dna_content_id(
+        [p.source_text for p in chapter.bubbles],
+        target_language=request.target_language,
+        source_language=request.source_language,
+        context_note=request.context_note,
+    )
+    cached_dna = cache.get(dna_cache_id)
+    dna_lock = None
+    if cached_dna is not None:
+        dna = ChapterDNA.model_validate(cached_dna)
+        logger.info("comics_dna cache_hit id=%s", dna_cache_id)
+    else:
+        dna_lock = cache.acquire_single_flight(dna_cache_id)
+        if dna_lock is None:
+            # Another worker is already generating this exact DNA. Avoid a
+            # second paid call; wait briefly for its cache write, then fall
+            # back to generation if the worker failed or exceeded its lease.
+            for _ in range(60):
+                time.sleep(1)
+                cached_dna = cache.get(dna_cache_id)
+                if cached_dna is not None:
+                    break
+            if cached_dna is not None:
+                dna = ChapterDNA.model_validate(cached_dna)
+                logger.info("comics_dna single_flight_wait_hit id=%s", dna_cache_id)
+            else:
+                dna_lock = cache.acquire_single_flight(dna_cache_id)
+                dna = generate_chapter_dna(chapter, client)
+        else:
+            try:
+                dna = generate_chapter_dna(chapter, client)
+                cache.set(
+                    dna_cache_id,
+                    dna.model_dump(),
+                    source_text="\n\n".join(p.source_text for p in chapter.bubbles),
+                    target_language=request.target_language,
+                    source_language=request.source_language,
+                )
+                logger.info("comics_dna cache_miss id=%s", dna_cache_id)
+            finally:
+                cache.release_single_flight(dna_cache_id, dna_lock)
     deadline = time.monotonic() + JOB_TIMEOUT_SECONDS
 
     # Persistent character bibles: a real owner (user_id) and a series
@@ -1375,10 +1420,11 @@ def _run_comics_adaptation(
     total_prompt = sum(r.prompt_tokens for r in calls)
     total_completion = sum(r.completion_tokens for r in calls)
     llm_latency = sum(r.latency_seconds for r in calls)
+    wall_latency = time.perf_counter() - wall_started
     logger.info(
-        "comics_adapt id=%s panels=%d llm_calls=%d llm_latency=%.2fs "
+        "comics_adapt id=%s panels=%d wall_latency=%.2fs llm_calls=%d llm_latency=%.2fs "
         "prompt_tokens=%d completion_tokens=%d by_stage=[%s]",
-        result_id, len(non_empty_panels), len(calls), llm_latency,
+        result_id, len(non_empty_panels), wall_latency, len(calls), llm_latency,
         total_prompt, total_completion, stage_summary,
     )
     return payload

@@ -130,8 +130,20 @@ export type ComicPanel = {
   // under (lib/comicsRedraw.ts::RedrawResult) - null until a redraw has
   // run. Fetchable later via GET /api/comics/redraw/{id}.
   redrawResultId: string | null;
+  // Deterministic publisher QA from the most recent redraw. Kept separate
+  // from redrawMessage so warnings can be rendered without turning a
+  // usable panel into a failed request.
+  redrawQuality: RedrawQuality | null;
   redrawStatus: "idle" | "running" | "error";
   redrawMessage: string | null;
+};
+
+export type RedrawQuality = {
+  score: number;
+  status: "pass" | "needs_review";
+  issues: { severity: "error" | "warning"; code: string; message: string; region?: number }[];
+  region_count: number;
+  image_size: { width: number; height: number };
 };
 
 export type OcrRegion = {

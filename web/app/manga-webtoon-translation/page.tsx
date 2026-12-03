@@ -168,8 +168,8 @@ export default function MangaWebtoonTranslationPage() {
             </h2>
             <p className="mt-3 max-w-prose text-[14px] leading-relaxed text-ink/72 dark:text-ink-dark/72">
               Once the dialogue is read, every line goes through the
-              identical Translator → Creative Adapter → Judge pipeline the
-              music side uses: a literal anchor, five creative rewrites,
+              Translator → Creative Adapter → Judge pipeline: a literal
+              anchor, five creative rewrites,
               and a Judge that picks a winner and states its reason for
               departing from a literal reading — with the Chapter DNA cast
               profile injected into the prompt for each character's lines,
@@ -188,8 +188,7 @@ export default function MangaWebtoonTranslationPage() {
             What Beta actually means here
           </p>
           <p className="mt-2.5 max-w-prose text-[14px] leading-relaxed text-ink/72 dark:text-ink-dark/72">
-            Save, collections, and share-links work the same way they do
-            for music — that part isn't the Beta gap. Two things
+            Save, collections, and share-links are already supported. Two things
             specifically aren't finished: sound-effect text drawn directly
             into the artwork isn't redrawn, only speech-bubble text is; and
             reading order falls back to a plain top-to-bottom guess unless
@@ -236,11 +235,7 @@ export default function MangaWebtoonTranslationPage() {
         <SourceList sources={SOURCES} />
 
         <p className="mt-14 max-w-prose text-[13px] leading-relaxed text-ink/75 dark:text-ink-dark/75">
-          Working with song lyrics instead? See{" "}
-          <Link href="/lyrics-translation" className="underline decoration-ink/20 underline-offset-4">
-            song lyric translation
-          </Link>
-          , or check the{" "}
+          For the current comics workflow, check the{" "}
           <Link href="/pricing" className="underline decoration-ink/20 underline-offset-4">
             pricing
           </Link>{" "}

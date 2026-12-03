@@ -15,7 +15,7 @@ export function MobileNavMenu({
   active,
   forceDark,
 }: {
-  active?: "pricing" | "home" | "music" | "webtoons";
+  active?: "pricing" | "home" | "webtoons";
   forceDark?: boolean;
 }) {
   const [open, setOpen] = useState(false);

@@ -56,7 +56,7 @@ export default function Image() {
             fontFamily: "-apple-system, sans-serif",
           }}
         >
-          Lyric &amp; dialogue adaptation across six languages
+          Manga &amp; webtoon dialogue adaptation across six languages
         </div>
       </div>
     ),

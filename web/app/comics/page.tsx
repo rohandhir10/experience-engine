@@ -155,6 +155,7 @@ export default function ComicsPage() {
         redrawRegionFonts: null,
         redrawResultUrl: null,
         redrawResultId: null,
+        redrawQuality: null,
         redrawStatus: "idle" as const,
         redrawMessage: null,
       }))
@@ -212,6 +213,7 @@ export default function ComicsPage() {
       redrawRegionFonts: null,
       redrawResultUrl: null,
       redrawResultId: null,
+      redrawQuality: null,
       redrawStatus: "idle",
       redrawMessage: null,
     });
@@ -319,7 +321,7 @@ export default function ComicsPage() {
 
     updatePanel(id, { redrawStatus: "running", redrawMessage: null });
     try {
-      const { dataUrl, id: redrawResultId } = await redrawPanel(
+      const { dataUrl, id: redrawResultId, quality: redrawQuality } = await redrawPanel(
         panel.file,
         regionsToSend,
         panel.redrawFont ?? undefined
@@ -328,6 +330,7 @@ export default function ComicsPage() {
         redrawStatus: "idle",
         redrawResultUrl: dataUrl,
         redrawResultId,
+        redrawQuality,
         redrawMessage: null,
       });
     } catch (err) {

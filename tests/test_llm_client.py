@@ -4,6 +4,9 @@ handling around the OpenAI SDK boundary, not the SDK itself.
 from __future__ import annotations
 
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import openai
@@ -189,6 +192,39 @@ def test_default_stage_is_labeled_unknown_not_left_blank(monkeypatch):
     )
     client.complete_json("system", "user")  # no stage= passed
     assert client.call_log[0].stage == "unknown"
+
+
+def test_provider_calls_are_bounded_per_process(monkeypatch):
+    """Parallel Writers' Room calls must apply process-local backpressure."""
+    import engine.llm_client as llm_client
+
+    class ProbeClient(llm_client.LLMClient):
+        model = "probe"
+
+        def __init__(self):
+            self.call_log = []
+            self.active = 0
+            self.peak = 0
+            self._probe_lock = threading.Lock()
+
+        def _call(self, system, user, max_tokens):
+            with self._probe_lock:
+                self.active += 1
+                self.peak = max(self.peak, self.active)
+            time.sleep(0.01)
+            with self._probe_lock:
+                self.active -= 1
+            return '{"ok": true}', 1, 1
+
+    monkeypatch.setattr(
+        llm_client, "_LLM_CONCURRENCY", threading.BoundedSemaphore(2)
+    )
+    client = ProbeClient()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda _: client.complete_json("system", "user"), range(8)))
+
+    assert client.peak <= 2
+    assert len(client.call_log) == 8
 
 
 def test_a_full_engine_run_produces_a_real_stage_labeled_call_log(monkeypatch):

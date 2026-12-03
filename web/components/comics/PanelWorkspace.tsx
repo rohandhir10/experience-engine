@@ -515,6 +515,18 @@ export function PanelWorkspace({
                     {active.redrawMessage}
                   </p>
                 )}
+                {active.redrawQuality && (
+                  <div className="mt-2 rounded-lg border border-black/[0.08] px-3 py-2 text-[12px] dark:border-white/[0.12]">
+                    <p className="font-medium text-ink dark:text-ink-dark">
+                      Visual QA: {active.redrawQuality.score}/100 · {active.redrawQuality.status === "pass" ? "Ready" : "Review recommended"}
+                    </p>
+                    {active.redrawQuality.issues.slice(0, 3).map((issue) => (
+                      <p key={`${issue.code}-${issue.region ?? "panel"}`} className="mt-1 text-ink/62 dark:text-ink-dark/62">
+                        {issue.message}
+                      </p>
+                    ))}
+                  </div>
+                )}
                 {/* The result itself now shows in the main image frame
                     above (the Original/Redrawn toggle), not duplicated
                     here a second time - "Download result" above is

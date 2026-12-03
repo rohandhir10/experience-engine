@@ -27,6 +27,10 @@ import { NextRequest, NextResponse } from "next/server";
 // injected/XSS script execution, which isn't an acceptable trade for a
 // product with real user accounts, OAuth, and eventual real payments.
 export function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const legacyMusicRoute = pathname === "/music" || pathname.startsWith("/music/") || pathname === "/lyrics-translation" || pathname.startsWith("/lyrics-translation/") || pathname === "/s" || pathname.startsWith("/s/") || pathname === "/compare" || pathname.startsWith("/compare/") || pathname === "/alternate-homepage" || pathname.startsWith("/alternate-homepage/") || pathname === "/blog/why-literal-translation-breaks-song-lyrics";
+  if (legacyMusicRoute) return NextResponse.redirect(new URL("/comics", request.url));
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
 
   // Next.js webpack dev mode (Fast Refresh / HMR) uses eval() internally.

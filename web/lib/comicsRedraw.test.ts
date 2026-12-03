@@ -137,7 +137,7 @@ describe("resolveRedrawRegionTextSource", () => {
 
 describe("UNSAFE_REDRAW_KINDS", () => {
   it("matches engine/comics_redraw.py's UNSAFE_REDRAW_KINDS exactly", () => {
-    expect(UNSAFE_REDRAW_KINDS).toEqual(new Set(["sfx", "background"]));
+    expect(UNSAFE_REDRAW_KINDS).toEqual(new Set(["background"]));
   });
 });
 

@@ -269,20 +269,6 @@ export default function Home() {
           </Link>
         </p>
 
-        <p className="mt-3 text-center text-[12.5px] leading-relaxed text-ink/62 dark:text-white/68">
-          The full mechanism, sourced:{" "}
-          <Link href="/compare/google-translate" className="underline decoration-ink/15 underline-offset-4 hover:text-ink/72 dark:decoration-white/20 dark:hover:text-white/72">
-            vs. Google Translate
-          </Link>
-          {" · "}
-          <Link href="/compare/deepl" className="underline decoration-ink/15 underline-offset-4 hover:text-ink/72 dark:decoration-white/20 dark:hover:text-white/72">
-            vs. DeepL
-          </Link>
-          {" · "}
-          <Link href="/compare/chatgpt-prompt" className="underline decoration-ink/15 underline-offset-4 hover:text-ink/72 dark:decoration-white/20 dark:hover:text-white/72">
-            vs. a single ChatGPT prompt
-          </Link>
-        </p>
       </ScrollReveal>
 
       <ScrollReveal className="mx-auto mt-20 w-full max-w-3xl border-t border-black/[0.10] pt-16 dark:border-white/[0.10] sm:mt-24 sm:pt-20" delayMs={80}>

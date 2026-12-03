@@ -34,6 +34,7 @@ function panel(overrides: Partial<ComicPanel> = {}): ComicPanel {
     redrawRegionFonts: null,
     redrawResultUrl: null,
     redrawResultId: null,
+    redrawQuality: null,
     redrawStatus: "idle",
     redrawMessage: null,
     ...overrides,

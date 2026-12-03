@@ -47,6 +47,8 @@ class LLMError(RuntimeError):
 # shared.
 _sdk_clients: dict[tuple, Any] = {}
 _sdk_clients_lock = threading.Lock()
+_CALL_LOG_LOCK = threading.Lock()
+_LLM_CONCURRENCY = threading.BoundedSemaphore(config.LLM_MAX_CONCURRENCY)
 
 
 def _shared_sdk_client(cache_key: tuple, build) -> Any:
@@ -138,23 +140,32 @@ class LLMClient:
         image_data_url: str | None = None,
     ) -> str:
         started = time.perf_counter()
-        if image_data_url:
-            text, prompt_tokens, completion_tokens = self._call_with_image(
-                system, user, image_data_url, max_tokens
-            )
-        else:
-            text, prompt_tokens, completion_tokens = self._call(system, user, max_tokens)
+        # This is process-local backpressure. RQ/web replicas should each be
+        # configured with a share of the provider account's total capacity.
+        # Waiting here is preferable to firing requests that get rate-limited
+        # and retried, which increases both latency and cost.
+        with _LLM_CONCURRENCY:
+            if image_data_url:
+                text, prompt_tokens, completion_tokens = self._call_with_image(
+                    system, user, image_data_url, max_tokens
+                )
+            else:
+                text, prompt_tokens, completion_tokens = self._call(system, user, max_tokens)
         elapsed = time.perf_counter() - started
-        self.call_log.append(
-            LLMCallRecord(
-                stage=stage,
-                model=getattr(self, "model", "unknown"),
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_seconds=round(elapsed, 3),
-                attempt=attempt,  # type: ignore[arg-type]
+        # Writers' Room generation may record two provider responses at once.
+        # Keep accounting deterministic and safe for alternate Python runtimes
+        # where list.append's implementation-level atomicity is not guaranteed.
+        with _CALL_LOG_LOCK:
+            self.call_log.append(
+                LLMCallRecord(
+                    stage=stage,
+                    model=getattr(self, "model", "unknown"),
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    latency_seconds=round(elapsed, 3),
+                    attempt=attempt,  # type: ignore[arg-type]
+                )
             )
-        )
         return text
 
     def _call(self, system: str, user: str, max_tokens: int | None) -> tuple[str, int, int]:

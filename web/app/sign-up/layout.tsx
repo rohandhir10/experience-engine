@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Sign Up",
-  description: "Create a Castia account to keep a history of every song and comic you adapt.",
+  description: "Create a Castia account to keep a history of your comic and webtoon adaptations.",
   robots: { index: false, follow: true },
   alternates: { canonical: "/sign-up" },
 };

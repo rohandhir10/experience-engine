@@ -1,4 +1,4 @@
-import type { ComicPanel, OcrRegion } from "./comics-types";
+import type { ComicPanel, OcrRegion, RedrawQuality } from "./comics-types";
 
 export type RedrawRegionInput = {
   bbox: OcrRegion["bbox"];
@@ -88,6 +88,7 @@ export type RedrawResult = {
   // served from server-side cache rather than re-running inpainting -
   // see server/main.py's comics_redraw_endpoint docstring.
   id: string;
+  quality: RedrawQuality;
 };
 
 // Calls app/api/comics/redraw/route.ts, which proxies to
@@ -133,5 +134,9 @@ export async function redrawPanel(
     throw new RedrawRequestError(body.error || body.detail || "Redrawing this panel failed.");
   }
 
-  return { dataUrl: `data:image/png;base64,${body.image_base64}`, id: body.id };
+  return {
+    dataUrl: `data:image/png;base64,${body.image_base64}`,
+    id: body.id,
+    quality: body.quality,
+  };
 }

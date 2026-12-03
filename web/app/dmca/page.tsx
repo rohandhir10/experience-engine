@@ -53,7 +53,7 @@ export default function DmcaPage() {
 
           <Section title="2. What Castia does with user-submitted content">
             <p>
-              Users can submit song lyrics, comic/webtoon dialogue text, and
+              Users can submit comic/webtoon dialogue text and
               comic panel images to be adapted into another language. Castia
               does not pre-screen submissions for copyright ownership before
               processing them — see our{" "}

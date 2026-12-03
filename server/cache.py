@@ -35,6 +35,8 @@ import hashlib
 import os
 import re
 import json
+import threading
+import uuid
 from pathlib import Path
 
 CACHE_DIR = Path(__file__).parent / ".cache"
@@ -44,6 +46,10 @@ _FUZZY_STRIP_RE = re.compile(r"[^\w\s]", re.UNICODE)
 _FUZZY_WHITESPACE_RE = re.compile(r"\s+", re.UNICODE)
 
 SIMILARITY_THRESHOLD = 0.92
+
+_LOCAL_FLIGHT_LOCK = threading.Lock()
+_LOCAL_FLIGHT_KEYS: set[str] = set()
+_REDIS_CONN = None
 
 # Bump this whenever a prompt or pipeline change would make previously
 # cached output stale (wrong "why" copy, a fixed bug, a corrected
@@ -146,6 +152,69 @@ def comics_content_id(
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
+def comics_dna_content_id(
+    panel_texts: list[str],
+    target_language: str,
+    source_language: str,
+    context_note: str | None = None,
+) -> str:
+    """Content id for the chapter-wide analysis shared by adaptations.
+
+    Chapter DNA does not contain user-specific character-bible overrides;
+    those are merged after the cached analysis is loaded. Keeping this cache
+    separate means a failed/retried chapter or a redraw-only workflow does
+    not pay for the same chapter-wide LLM call again, and identical chapters
+    from different customers can reuse the expensive analysis safely.
+    """
+    normalized = "\n\n".join(normalize_text(t) for t in panel_texts)
+    note = normalize_text(context_note or "")
+    key = f"comics-dna::{source_language}::{target_language}::{CACHE_VERSION}::{note}::{normalized}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+
+def acquire_single_flight(key: str, ttl_seconds: int = 300) -> str | None:
+    """Claim one expensive computation for ``key``.
+
+    Redis is the production coordination backend; the in-process set keeps
+    local development and tests useful without requiring Redis. The token is
+    returned so release cannot accidentally delete another worker's claim.
+    Redis TTL makes a crashed worker's claim self-healing.
+    """
+    token = uuid.uuid4().hex
+    lock_key = f"castia:single-flight:{key}"
+    if _use_db() or _use_redis():
+        if _use_redis():
+            if _redis().set(lock_key, token, nx=True, ex=ttl_seconds):
+                return token
+            return None
+        # Postgres is intentionally not used as a lock here; without Redis,
+        # the local process is the only safe single-flight scope available.
+    with _LOCAL_FLIGHT_LOCK:
+        if key in _LOCAL_FLIGHT_KEYS:
+            return None
+        _LOCAL_FLIGHT_KEYS.add(key)
+        return token
+
+
+def release_single_flight(key: str, token: str | None) -> None:
+    if not token:
+        return
+    lock_key = f"castia:single-flight:{key}"
+    if _use_redis():
+        # Compare-and-delete atomically so an expired lock that was acquired
+        # by a new worker cannot be removed by the old worker's finally block.
+        _redis().eval(
+            "if redis.call('get', KEYS[1]) == ARGV[1] then "
+            "return redis.call('del', KEYS[1]) else return 0 end",
+            1,
+            lock_key,
+            token,
+        )
+        return
+    with _LOCAL_FLIGHT_LOCK:
+        _LOCAL_FLIGHT_KEYS.discard(key)
+
+
 def comics_redraw_content_id(
     image_bytes: bytes, regions: list[dict], default_font: str | None = None
 ) -> str:
@@ -195,6 +264,20 @@ def fuzzy_key(text: str) -> str:
 
 def _use_db() -> bool:
     return bool(os.environ.get("DATABASE_URL"))
+
+
+def _use_redis() -> bool:
+    return bool(os.environ.get("REDIS_URL"))
+
+
+def _redis():
+    """Return the process-local Redis client used for coordination."""
+    global _REDIS_CONN
+    if _REDIS_CONN is None:
+        import redis
+
+        _REDIS_CONN = redis.from_url(os.environ["REDIS_URL"])
+    return _REDIS_CONN
 
 
 def get(result_id: str) -> dict | None:

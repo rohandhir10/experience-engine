@@ -67,6 +67,7 @@ function createPanel(file: File, index: number): ComicPanel {
     redrawRegionFonts: null,
     redrawResultUrl: null,
     redrawResultId: null,
+    redrawQuality: null,
     redrawStatus: "idle",
     redrawMessage: null,
   };

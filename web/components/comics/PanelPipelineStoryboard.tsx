@@ -41,7 +41,7 @@ const STEPS: { title: string; description: string; Art: () => JSX.Element }[] = 
   },
   {
     title: "Writers' Room",
-    description: "The same Translator → Adapter → Judge pipeline as music.",
+    description: "A character-aware Translator → Adapter → Judge pipeline.",
     Art: WritersRoomArt,
   },
   {

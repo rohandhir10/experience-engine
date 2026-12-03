@@ -35,6 +35,13 @@ EXPLAIN_WHY_MODEL = os.environ.get(
 # is dead — fail it and let the engine's own error handling surface it.
 LLM_TIMEOUT_SECONDS = float(os.environ.get("CASTIA_LLM_TIMEOUT", "120"))
 LLM_MAX_RETRIES = int(os.environ.get("CASTIA_LLM_MAX_RETRIES", "2"))
+# Upper bound on simultaneous provider requests in one API/worker process.
+# Writers' Room generation intentionally overlaps two independent calls, and
+# multiple jobs can run in the same process; this keeps that useful overlap
+# from turning into an unbounded burst of sockets, 429 retries, and spend.
+# For multiple worker replicas, size this per process against the provider's
+# account rate limit (total capacity ~= replicas * this value).
+LLM_MAX_CONCURRENCY = max(1, int(os.environ.get("CASTIA_LLM_MAX_CONCURRENCY", "8")))
 
 # See engine/llm_client.py::OpenAILLMClient — forces the OpenAI HTTP client
 # to connect over IPv4 only, a mitigation for environments with broken

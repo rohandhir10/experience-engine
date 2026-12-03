@@ -38,7 +38,7 @@ export default function TermsPage() {
               Castia ("Castia," "we," "us," or "our") is operated by{" "}
               <Placeholder>Legal Entity Name, e.g. "Castia, Inc." or "Castia LLC," and its registered address</Placeholder>.
               These Terms of Service ("Terms") govern your access to and use of
-              the Castia website, API, and lyric/comic adaptation services
+              the Castia website, API, and comic/webtoon adaptation services
               (together, the "Service"). By creating an account, purchasing
               credits, or using the Service without an account, you agree to
               these Terms.
@@ -47,7 +47,7 @@ export default function TermsPage() {
 
           <Section title="2. What the Service does">
             <p>
-              Castia rewrites song lyrics and comic/webtoon dialogue you
+              Castia rewrites comic/webtoon dialogue you
               submit into a target language, using a multi-stage AI pipeline
               (a literal-anchor translation, several creative rewrites, and
               an automated review step). Optionally, for comics, Castia can

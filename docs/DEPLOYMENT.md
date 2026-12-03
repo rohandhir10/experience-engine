@@ -4,7 +4,8 @@ Two services, plus one thing only a human with a Google account can do.
 
 | Piece | Where it runs | What it needs |
 | --- | --- | --- |
-| Engine API (`server/`, `engine/`) | Railway (persistent container) | `OPENAI_API_KEY`, `DATABASE_URL`, `CASTIA_INTERNAL_API_SECRET` |
+| Engine API (`server/`, `engine/`) | Railway (persistent container) | `OPENAI_API_KEY`, `DATABASE_URL`, `REDIS_URL`, `CASTIA_INTERNAL_API_SECRET` |
+| Comics worker (`python -m server.worker`) | Railway worker service (scale horizontally) | same engine secrets, `REDIS_URL` |
 | Web app (`web/`) | Vercel | `CASTIA_ENGINE_API_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `CASTIA_INTERNAL_API_SECRET` |
 | Google OAuth client | Google Cloud Console | created by hand, once |
 
@@ -43,8 +44,17 @@ byte-identical. See §5 for what happens when it isn't.
 ## 3. Railway (engine)
 
 Set `OPENAI_API_KEY`, `DATABASE_URL` (the Postgres plugin's connection
-string), `CASTIA_INTERNAL_API_SECRET`, and `CASTIA_ALLOWED_ORIGINS` (your
-Vercel domain).
+string), `REDIS_URL` (a shared Redis instance), `CASTIA_INTERNAL_API_SECRET`,
+and `CASTIA_ALLOWED_ORIGINS` (your Vercel domain).
+
+Run the API and worker as separate Railway services. The API handles HTTP
+and enqueues long comics jobs; the worker runs `python -m server.worker` and
+consumes the shared `castia` RQ queue. Add worker replicas for throughput,
+but size `CASTIA_LLM_MAX_CONCURRENCY` per replica so the combined provider
+request limit is respected. The default is 8 in-flight provider calls per
+process; lower it when running multiple replicas or when the provider account
+has a smaller rate limit. `CASTIA_MAX_CONCURRENT_RUNS` only governs the local
+development fallback when Redis is absent.
 
 On boot the service runs `alembic upgrade head`
 (`server/db.py::migrate_to_head`). The baseline revision is
@@ -57,6 +67,9 @@ Check afterwards:
 - `GET /health/db` → `{"status":"ok"}` (503 means `DATABASE_URL` is wrong
   or Postgres is unreachable — accounts will be entirely off)
 - Startup log should say `database schema at migration head`
+- Worker startup should remain connected to the same Redis queue; submit a
+  comics chapter and confirm the job moves from `pending` to `running` to
+  `done` through `/api/comics/adapt/jobs/{job_id}`.
 
 ## 4. Vercel (web)
 

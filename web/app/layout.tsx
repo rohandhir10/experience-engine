@@ -9,7 +9,7 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 const DEFAULT_TITLE = "Castia — Adapt the feeling, not just the words";
 const DEFAULT_DESCRIPTION =
-  "Castia rewrites song lyrics and comic dialogue across six languages through a three-stage Writers' Room (Translator, Creative Adapter, Judge) — not a literal translation, and every change ships with a plain-language reason.";
+  "Castia rewrites manga, webtoon, and comic dialogue across six languages through a three-stage Writers' Room (Translator, Creative Adapter, Judge) — not a literal translation, and every change ships with a plain-language reason.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

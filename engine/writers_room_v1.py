@@ -13,6 +13,7 @@ Creative Adapter still returns all 3 candidates from a single call.
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 import uuid
 
 from pydantic import ValidationError
@@ -129,45 +130,60 @@ def _generate(
 ) -> tuple[list[Candidate], list[Compensation]]:
     candidates: list[Candidate] = []
 
-    system, user = prompts.generation_prompt_v1(
+    # Translator and Creative Adapter are independent reads of the same
+    # immutable source/DNA/memory snapshot. Running these two calls together
+    # removes one full provider round-trip from every bubble without changing
+    # the Judge, verification, or RoomMemory ordering. The results are still
+    # assembled deterministically below (Translator first, then the Adapter's
+    # declared philosophy order), so downstream behavior and audit logs remain
+    # stable. Provider SDK clients are thread-safe and the per-run call log is
+    # append-only; this is intentionally bounded to two calls, not an
+    # unbounded fan-out that could trigger rate limits or runaway spend.
+    translator_system, translator_user = prompts.generation_prompt_v1(
         "translator", source_text, dna, section_name, room_memory, target_language, voice,
         profile,
     )
-    data = client.complete_json(
-        system,
-        user,
-        max_tokens=_content_max_tokens(source_text, num_outputs=1, overhead_per_output=150),
-        stage="translator",
+    adapter_system, adapter_user = prompts.creative_adapter_prompt(
+        source_text, dna, section_name, room_memory, target_language, voice, profile
     )
-    translator_text = data["text"]
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="writers-room") as pool:
+        translator_future = pool.submit(
+            client.complete_json,
+            translator_system,
+            translator_user,
+            _content_max_tokens(source_text, num_outputs=1, overhead_per_output=150),
+            "translator",
+        )
+        adapter_future = pool.submit(
+            client.complete_json,
+            adapter_system,
+            adapter_user,
+            _content_max_tokens(source_text, num_outputs=3, overhead_per_output=200),
+            "creative_adapter",
+        )
+        translator_data = translator_future.result()
+        adapter_data = adapter_future.result()
+
+    translator_text = translator_data["text"]
     # Things the source encodes that English has no channel for. Decided
     # once, here, then binding for the whole song via RoomMemory.
     compensations = [
-        Compensation.model_validate(c) for c in data.get("compensations", [])
+        Compensation.model_validate(c) for c in translator_data.get("compensations", [])
     ]
     candidates.append(
         Candidate(
             id=_new_id(),
             agent="translator",
             text=translator_text,
-            leans_into=data.get("leans_into", ""),
-            confidence=float(data.get("confidence", 1.0)),
-            uncertainty_type=data.get("uncertainty_type", "none"),
+            leans_into=translator_data.get("leans_into", ""),
+            confidence=float(translator_data.get("confidence", 1.0)),
+            uncertainty_type=translator_data.get("uncertainty_type", "none"),
             round="generation",
             syllable_count=count_syllables_text(translator_text) if target_language == "English" else None,
         )
     )
 
-    system, user = prompts.creative_adapter_prompt(
-        source_text, dna, section_name, room_memory, target_language, voice, profile
-    )
-    data = client.complete_json(
-        system,
-        user,
-        max_tokens=_content_max_tokens(source_text, num_outputs=3, overhead_per_output=200),
-        stage="creative_adapter",
-    )
-    for item in data.get("candidates", []):
+    for item in adapter_data.get("candidates", []):
         candidate_text = item["text"]
         candidates.append(
             Candidate(

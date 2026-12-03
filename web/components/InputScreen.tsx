@@ -395,7 +395,7 @@ export function InputScreen({
             is honest regardless of which song happens to illustrate it -
             see the banner on the demo page itself for the same reasoning. */}
         <Link
-          href="/s/demo"
+          href="/comics"
           className="animate-fade-up mt-8 text-[13px] text-ink/75 underline decoration-ink/15 underline-offset-4 transition hover:text-ink/78 hover:decoration-ink/30 dark:text-white/68 dark:decoration-white/15 dark:hover:text-white/72 dark:hover:decoration-white/30"
           style={{ animationDelay: "220ms" }}
         >
