@@ -1205,9 +1205,11 @@ def comics_adapt_start(request: ComicsAdaptRequest, http_request: Request) -> di
         _check_quota(_client_ip(http_request), kind="chapters")
 
     job_id = uuid.uuid4().hex
-    jobs.create(job_id, owner_id=user_id)
 
     try:
+        # Job creation is part of dispatch: if the status store or queue is
+        # unavailable, no paid request may leave the account debited.
+        jobs.create(job_id, owner_id=user_id)
         if task_queue.use_queue():
             task_queue.get_queue().enqueue(
                 _run_comics_job,

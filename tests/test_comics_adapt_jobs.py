@@ -271,3 +271,17 @@ def test_comics_enqueue_failure_refunds_debited_credits(client, monkeypatch):
 
     assert response.status_code == 503
     assert refunded == [main.CREDITS_PER_PANEL * 2]
+
+
+def test_comics_job_creation_failure_refunds_debited_credits(client, monkeypatch):
+    monkeypatch.setattr(main.cache, "get", lambda result_id: None)
+    monkeypatch.setattr(main, "_authed_user_id", lambda request: "user-1")
+    monkeypatch.setattr(main.credits, "deduct", lambda *args, **kwargs: True)
+    refunded = []
+    monkeypatch.setattr(main.credits, "refund", lambda *args, **kwargs: refunded.append(args[1]))
+    monkeypatch.setattr(main.jobs, "create", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("db unavailable")))
+
+    response = client.post("/api/comics/adapt/start", json=VALID_BODY)
+
+    assert response.status_code == 503
+    assert refunded == [main.CREDITS_PER_PANEL * 2]
