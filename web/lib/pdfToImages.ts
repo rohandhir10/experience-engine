@@ -75,11 +75,7 @@ export async function pdfToImageFiles(
     const canvas = document.createElement("canvas");
     canvas.width = viewport.width;
     canvas.height = viewport.height;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new PdfConversionError(pdfFile.name, "Canvas rendering isn't available in this browser");
-    }
-    await page.render({ canvas, canvasContext: context, viewport }).promise;
+    await page.render({ canvas, viewport }).promise;
 
     const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {

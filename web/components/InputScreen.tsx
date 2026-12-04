@@ -134,7 +134,7 @@ export function InputScreen({
           use a fixed mt-*), so the gap before the showcase card stays
           consistent instead of stretching or shrinking with viewport
           height. */}
-      <SiteHeader active="music" />
+      <SiteHeader active="webtoons" />
 
       {/* Two columns from lg up: the real proof (a real captured result,
           see the image below) sits beside the headline instead of only

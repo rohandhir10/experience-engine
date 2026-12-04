@@ -367,7 +367,7 @@ export function WritersRoomScroll() {
                           height: "1px",
                           background: "rgba(210,55,55,0.65)",
                           transformOrigin: "left center",
-                          scaleX: strikeWidths[i] / 100,
+                          transform: `translateY(-50%) scaleX(${strikeWidths[i] / 100})`,
                           width: `${strikeWidths[i]}%`,
                         }}
                       />

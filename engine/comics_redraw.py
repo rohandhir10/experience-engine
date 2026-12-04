@@ -657,6 +657,25 @@ def _parse_emphasis(text: str) -> list[tuple[str, bool]]:
 
 
 def _wrap_text(text: str, font: ImageFont.FreeTypeFont, max_width: int, draw: ImageDraw.ImageDraw) -> list[str]:
+    # Japanese, Chinese and Korean dialogue usually has no spaces. Treating a
+    # whole CJK sentence as one "word" forces _fit_text down to the minimum
+    # font size even when the bubble has plenty of usable height. Character
+    # wrapping keeps glyphs legible and also makes mixed-script dialogue fit
+    # naturally beside Latin words.
+    if not any(char.isspace() for char in text) and draw.textlength(text, font=font) > max_width:
+        lines: list[str] = []
+        current = ""
+        for char in text:
+            candidate = current + char
+            if current and draw.textlength(candidate, font=font) > max_width:
+                lines.append(current)
+                current = char
+            else:
+                current = candidate
+        if current:
+            lines.append(current)
+        return lines or [""]
+
     words = text.split()
     if not words:
         return [""]

@@ -1038,12 +1038,28 @@ def comics_redraw_endpoint(
     # OpenCV smear look very different on drawn artwork, and a UI that
     # showed both without distinction would be implying a quality this
     # panel may not actually have.
+    preflight_quality = comics_qa.inspect_redraw_request(
+        image_bytes, region_dicts, default_font
+    )
+    rendered_quality = comics_qa.inspect_rendered_output(
+        image_bytes, result_bytes, region_dicts
+    )
+    quality = {
+        **preflight_quality,
+        "score": min(preflight_quality["score"], rendered_quality["score"]),
+        "status": (
+            "needs_review"
+            if preflight_quality["status"] != "pass" or rendered_quality["status"] != "pass"
+            else "pass"
+        ),
+        "rendered": rendered_quality,
+    }
     result = {
         "image_base64": base64.b64encode(result_bytes).decode("ascii"),
         "inpaint_method": inpaint_method,
-        # Deterministic, zero-LLM-cost checks make obvious lettering risks
-        # visible to a publisher/editor before export.
-        "quality": comics_qa.inspect_redraw_request(image_bytes, region_dicts, default_font),
+        # Deterministic, zero-LLM-cost checks include both preflight geometry
+        # and a comparison against the actual rendered output.
+        "quality": quality,
     }
     cache.set(result_id, result)
     return {**result, "id": result_id}
@@ -1316,8 +1332,35 @@ def _run_comics_adaptation(
                 dna = ChapterDNA.model_validate(cached_dna)
                 logger.info("comics_dna single_flight_wait_hit id=%s", dna_cache_id)
             else:
+                # The original owner may have crashed or its lease may have
+                # expired. Only generate after successfully taking ownership
+                # again; otherwise two workers can pay for the same DNA.
                 dna_lock = cache.acquire_single_flight(dna_cache_id)
-                dna = generate_chapter_dna(chapter, client)
+                if dna_lock is None:
+                    # A short final wait handles the race where the owner
+                    # writes just after the 60-second polling window.
+                    for _ in range(10):
+                        time.sleep(1)
+                        cached_dna = cache.get(dna_cache_id)
+                        if cached_dna is not None:
+                            break
+                    if cached_dna is None:
+                        raise LLMError("Chapter analysis is busy; please retry this chapter.")
+                    dna = ChapterDNA.model_validate(cached_dna)
+                    logger.info("comics_dna final_wait_hit id=%s", dna_cache_id)
+                else:
+                    try:
+                        dna = generate_chapter_dna(chapter, client)
+                        cache.set(
+                            dna_cache_id,
+                            dna.model_dump(),
+                            source_text="\n\n".join(p.source_text for p in chapter.bubbles),
+                            target_language=request.target_language,
+                            source_language=request.source_language,
+                        )
+                        logger.info("comics_dna recovered_cache_miss id=%s", dna_cache_id)
+                    finally:
+                        cache.release_single_flight(dna_cache_id, dna_lock)
         else:
             try:
                 dna = generate_chapter_dna(chapter, client)

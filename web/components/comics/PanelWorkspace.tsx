@@ -525,6 +525,11 @@ export function PanelWorkspace({
                         {issue.message}
                       </p>
                     ))}
+                    {active.redrawQuality.rendered && active.redrawQuality.rendered.issues.length > 0 && (
+                      <p className="mt-1 text-ink/62 dark:text-ink-dark/62">
+                        Rendered output: {active.redrawQuality.rendered.issues[0].message}
+                      </p>
+                    )}
                   </div>
                 )}
                 {/* The result itself now shows in the main image frame

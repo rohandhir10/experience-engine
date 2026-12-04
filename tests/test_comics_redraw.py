@@ -114,6 +114,16 @@ def test_wrap_text_breaks_long_text_across_lines():
     assert " ".join(lines) == "this is a much longer sentence than fits on one narrow line"
 
 
+def test_wrap_text_breaks_unspaced_cjk_by_character():
+    image = Image.new("RGB", (10, 10))
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(str(_FONT_REGULAR), 20)
+    lines = _wrap_text("これは長い台詞です", font, max_width=70, draw=draw)
+
+    assert len(lines) > 1
+    assert "".join(lines) == "これは長い台詞です"
+
+
 def test_fit_text_shrinks_font_to_fit_a_small_box():
     image = Image.new("RGB", (400, 400))
     draw = ImageDraw.Draw(image)

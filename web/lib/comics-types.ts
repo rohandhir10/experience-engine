@@ -144,6 +144,13 @@ export type RedrawQuality = {
   issues: { severity: "error" | "warning"; code: string; message: string; region?: number }[];
   region_count: number;
   image_size: { width: number; height: number };
+  rendered?: {
+    score: number;
+    status: "pass" | "needs_review";
+    issues: { severity: "error" | "warning"; code: string; message: string; region?: number }[];
+    changed_fraction: number;
+    outside_change_fraction: number;
+  };
 };
 
 export type OcrRegion = {

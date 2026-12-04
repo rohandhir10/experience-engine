@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 from typing import Literal
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 from . import comics_bubble, comics_redraw, comics_inpaint
@@ -102,4 +103,93 @@ def inspect_redraw_request(
         "issues": issues,
         "region_count": len(regions),
         "image_size": {"width": width, "height": height},
+    }
+
+
+def inspect_rendered_output(
+    source_bytes: bytes, rendered_bytes: bytes, regions: list[dict]
+) -> dict:
+    """Compare the actual rendered PNG with its source panel.
+
+    This is intentionally conservative image QA, not a claim that a pixel
+    diff understands manga art. It catches two high-value production
+    failures that preflight cannot: a redraw that changed nothing, and a
+    redraw that changed a suspicious amount of artwork outside requested
+    regions. It also checks that the rendered text area has usable tonal
+    contrast.
+    """
+    source = Image.open(io.BytesIO(source_bytes)).convert("RGB")
+    rendered = Image.open(io.BytesIO(rendered_bytes)).convert("RGB")
+    if source.size != rendered.size:
+        return {
+            "status": "needs_review",
+            "score": 0,
+            "issues": [
+                {
+                    "severity": "error",
+                    "code": "output_dimensions_changed",
+                    "message": "The rendered panel dimensions differ from the source panel.",
+                }
+            ],
+            "changed_fraction": 1.0,
+            "outside_change_fraction": 1.0,
+        }
+
+    source_array = np.asarray(source, dtype=np.int16)
+    rendered_array = np.asarray(rendered, dtype=np.int16)
+    difference = np.max(np.abs(source_array - rendered_array), axis=2)
+    changed = difference > 10
+    height, width = difference.shape
+    allowed = np.zeros((height, width), dtype=bool)
+    issues: list[dict] = []
+
+    for index, region in enumerate(regions):
+        bbox = region["bbox"]
+        try:
+            left, top, right, bottom = comics_redraw._clamp_bbox(
+                bbox, (width, height), padding=6
+            )
+        except comics_redraw.RedrawError:
+            continue
+        allowed[top:bottom, left:right] = True
+        crop = rendered_array[top:bottom, left:right]
+        luminance = (
+            crop[..., 0] * 0.2126 + crop[..., 1] * 0.7152 + crop[..., 2] * 0.0722
+        )
+        if luminance.size and float(np.percentile(luminance, 95) - np.percentile(luminance, 5)) < 18:
+            issues.append(
+                {
+                    "severity": "warning",
+                    "code": "low_rendered_contrast",
+                    "message": "The rendered text area has very low tonal contrast.",
+                    "region": index,
+                }
+            )
+
+    changed_fraction = float(changed.mean()) if changed.size else 0.0
+    outside_change_fraction = float(changed[~allowed].mean()) if (~allowed).any() else 0.0
+    if changed_fraction < 0.002:
+        issues.append(
+            {
+                "severity": "error",
+                "code": "render_no_change",
+                "message": "The rendered panel is nearly identical to the source panel.",
+            }
+        )
+    if outside_change_fraction > 0.08:
+        issues.append(
+            {
+                "severity": "warning",
+                "code": "artwork_changed_outside_regions",
+                "message": "A large amount of artwork changed outside the requested text regions.",
+            }
+        )
+
+    score = max(0, 100 - sum(35 if i["severity"] == "error" else 15 for i in issues))
+    return {
+        "score": score,
+        "status": "needs_review" if issues else "pass",
+        "issues": issues,
+        "changed_fraction": round(changed_fraction, 4),
+        "outside_change_fraction": round(outside_change_fraction, 4),
     }
