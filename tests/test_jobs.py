@@ -32,6 +32,13 @@ def test_create_starts_pending_with_no_result_or_error():
     }
 
 
+def test_create_tracks_owner_without_exposing_it_in_status():
+    jobs.create("owned-job", owner_id="user-1")
+
+    assert jobs.get("owned-job")["status"] == "pending"
+    assert jobs.get_owner("owned-job") == "user-1"
+
+
 def test_set_running_transitions_status():
     jobs.create("job-1")
     jobs.set_running("job-1")

@@ -57,6 +57,7 @@ def _redis_key(job_id: str) -> str:
 
 @dataclass
 class _MemoryJob:
+    owner_id: str | None = None
     status: Status = "pending"
     result: dict | None = None
     error: str | None = None
@@ -75,9 +76,15 @@ def _use_db() -> bool:
     return bool(os.environ.get("DATABASE_URL"))
 
 
-def create(job_id: str) -> None:
+def create(job_id: str, owner_id: str | None = None) -> None:
     if _use_redis():
-        payload = {"status": "pending", "result": None, "error": None, "progress": None}
+        payload = {
+            "owner_id": owner_id,
+            "status": "pending",
+            "result": None,
+            "error": None,
+            "progress": None,
+        }
         _redis().set(_redis_key(job_id), json.dumps(payload), ex=_JOB_TTL_SECONDS)
         return
 
@@ -92,7 +99,7 @@ def create(job_id: str) -> None:
         with db.session_scope() as session:
             cutoff = datetime.now(timezone.utc) - timedelta(seconds=_JOB_TTL_SECONDS)
             session.execute(delete(AdaptationJob).where(AdaptationJob.created_at < cutoff))
-            session.add(AdaptationJob(id=job_id))
+            session.add(AdaptationJob(id=job_id, owner_id=owner_id))
             session.commit()
         return
 
@@ -100,7 +107,7 @@ def create(job_id: str) -> None:
         cutoff = time.monotonic() - _JOB_TTL_SECONDS
         for stale_id in [jid for jid, job in _jobs.items() if job.created_at < cutoff]:
             del _jobs[stale_id]
-        _jobs[job_id] = _MemoryJob()
+        _jobs[job_id] = _MemoryJob(owner_id=owner_id)
 
 
 def set_running(job_id: str) -> None:
@@ -191,7 +198,9 @@ def get(job_id: str) -> dict | None:
         raw = _redis().get(_redis_key(job_id))
         if raw is None:
             return None
-        return json.loads(raw)
+        data = json.loads(raw)
+        data.pop("owner_id", None)
+        return data
 
     if _use_db():
         from . import db
@@ -218,3 +227,22 @@ def get(job_id: str) -> dict | None:
             "error": job.error,
             "progress": job.progress,
         }
+
+
+def get_owner(job_id: str) -> str | None:
+    """Return the private owner marker without exposing it in job status."""
+    if _use_redis():
+        raw = _redis().get(_redis_key(job_id))
+        return json.loads(raw).get("owner_id") if raw is not None else None
+
+    if _use_db():
+        from . import db
+        from .db_models import AdaptationJob
+
+        with db.session_scope() as session:
+            row = session.get(AdaptationJob, job_id)
+            return row.owner_id if row is not None else None
+
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        return job.owner_id if job is not None else None

@@ -238,3 +238,36 @@ def test_comics_adapt_start_deducts_and_refunds_credits_for_a_signed_in_user(cli
 
     assert deducted["amount"] == main.CREDITS_PER_PANEL * 2
     assert refunded["amount"] == main.CREDITS_PER_PANEL * 2
+
+
+def test_owned_comics_job_is_not_visible_without_the_owner(client, monkeypatch):
+    monkeypatch.setattr(main.cache, "get", lambda result_id: None)
+    monkeypatch.setattr(main.credits, "deduct", lambda *args, **kwargs: True)
+    monkeypatch.setattr(main, "_authed_user_id", lambda request: "user-1")
+    monkeypatch.setattr(main, "_run_comics_adaptation", lambda *a, **k: {"chapter_dna": {}, "panels": []})
+
+    response = client.post("/api/comics/adapt/start", json=VALID_BODY)
+    job_id = response.json()["job_id"]
+
+    monkeypatch.setattr(main, "_authed_user_id", lambda request: None)
+    assert client.get(f"/api/comics/adapt/jobs/{job_id}").status_code == 404
+
+
+def test_comics_enqueue_failure_refunds_debited_credits(client, monkeypatch):
+    monkeypatch.setattr(main.cache, "get", lambda result_id: None)
+    monkeypatch.setattr(main, "_authed_user_id", lambda request: "user-1")
+    monkeypatch.setattr(main.credits, "deduct", lambda *args, **kwargs: True)
+    refunded = []
+    monkeypatch.setattr(main.credits, "refund", lambda *args, **kwargs: refunded.append(args[1]))
+    monkeypatch.setattr(main.task_queue, "use_queue", lambda: True)
+
+    class BrokenQueue:
+        def enqueue(self, *args, **kwargs):
+            raise RuntimeError("redis unavailable")
+
+    monkeypatch.setattr(main.task_queue, "get_queue", lambda: BrokenQueue())
+
+    response = client.post("/api/comics/adapt/start", json=VALID_BODY)
+
+    assert response.status_code == 503
+    assert refunded == [main.CREDITS_PER_PANEL * 2]

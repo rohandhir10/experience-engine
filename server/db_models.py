@@ -178,6 +178,9 @@ class AdaptationJob(Base):
     __tablename__ = "adaptation_jobs"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
+    # Signed-in owner used to authorize polling. Anonymous jobs remain
+    # bearer-token compatible because the browser has no durable identity.
+    owner_id: Mapped[str | None] = mapped_column(String, nullable=True)
     status: Mapped[str] = mapped_column(String, default="pending")  # pending|running|done|error
     result_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)

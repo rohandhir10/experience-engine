@@ -1205,31 +1205,41 @@ def comics_adapt_start(request: ComicsAdaptRequest, http_request: Request) -> di
         _check_quota(_client_ip(http_request), kind="chapters")
 
     job_id = uuid.uuid4().hex
-    jobs.create(job_id)
+    jobs.create(job_id, owner_id=user_id)
 
-    if task_queue.use_queue():
-        task_queue.get_queue().enqueue(
-            _run_comics_job,
-            job_id, request, result_id, non_empty_panels, user_id, debited,
-            job_timeout=JOB_TIMEOUT_SECONDS + 120,
-        )
-    else:
-        thread = threading.Thread(
-            target=_run_comics_job,
-            args=(job_id, request, result_id, non_empty_panels, user_id, debited),
-            daemon=True,
-        )
-        thread.start()
+    try:
+        if task_queue.use_queue():
+            task_queue.get_queue().enqueue(
+                _run_comics_job,
+                job_id, request, result_id, non_empty_panels, user_id, debited,
+                job_timeout=JOB_TIMEOUT_SECONDS + 120,
+            )
+        else:
+            thread = threading.Thread(
+                target=_run_comics_job,
+                args=(job_id, request, result_id, non_empty_panels, user_id, debited),
+                daemon=True,
+            )
+            thread.start()
+    except Exception as exc:
+        if debited is not None:
+            credits.refund(user_id, debited, reference=result_id)
+        jobs.set_error(job_id, "The chapter could not be queued. Please try again.")
+        monitoring.capture_exception(exc, job_id=job_id, kind="comics_enqueue")
+        raise HTTPException(status_code=503, detail="The chapter could not be queued. Please try again.") from exc
     return {"status": "pending", "job_id": job_id, "result": None}
 
 
 @app.get("/api/comics/adapt/jobs/{job_id}")
-def comics_adapt_job_status(job_id: str) -> dict:
+def comics_adapt_job_status(job_id: str, http_request: Request) -> dict:
     job = jobs.get(job_id)
     if job is None:
         raise HTTPException(
             status_code=404, detail="No job found for this id. It may have expired."
         )
+    owner_id = jobs.get_owner(job_id)
+    if owner_id is not None and owner_id != _authed_user_id(http_request):
+        raise HTTPException(status_code=404, detail="No job found for this id.")
     return job
 
 
@@ -2670,7 +2680,7 @@ def adapt_start(request: AdaptRequest, http_request: Request) -> dict:
     sections, song = _build_song(text, target_language, source_language)
 
     job_id = uuid.uuid4().hex
-    jobs.create(job_id)
+    jobs.create(job_id, owner_id=user_id)
 
     if task_queue.use_queue():
         task_queue.get_queue().enqueue(
@@ -2689,12 +2699,15 @@ def adapt_start(request: AdaptRequest, http_request: Request) -> dict:
 
 
 @app.get("/api/adapt/jobs/{job_id}")
-def adapt_job_status(job_id: str) -> dict:
+def adapt_job_status(job_id: str, http_request: Request) -> dict:
     job = jobs.get(job_id)
     if job is None:
         raise HTTPException(
             status_code=404, detail="No job found for this id. It may have expired."
         )
+    owner_id = jobs.get_owner(job_id)
+    if owner_id is not None and owner_id != _authed_user_id(http_request):
+        raise HTTPException(status_code=404, detail="No job found for this id.")
     return job
 
 
