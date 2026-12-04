@@ -103,3 +103,17 @@ def test_stale_jobs_are_pruned_on_the_next_create(monkeypatch):
     jobs.create("new-job")
     assert jobs.get("old-job") is None
     assert jobs.get("new-job") is not None
+
+
+def test_recover_stale_paid_job_refunds_once(monkeypatch):
+    monkeypatch.setattr(jobs, "_STALE_AFTER_SECONDS", 0)
+    jobs.create("paid-job", owner_id="user-1", refund_amount=12, refund_reference="result-1")
+    refunds = []
+
+    assert jobs.recover_stale(lambda *args: refunds.append(args)) == 1
+    assert refunds == [("user-1", 12, "result-1")]
+    assert jobs.get("paid-job")["status"] == "error"
+
+    # A second sweep sees the terminal, already-refunded state.
+    assert jobs.recover_stale(lambda *args: refunds.append(args)) == 0
+    assert len(refunds) == 1

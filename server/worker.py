@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
+import time
 
 
 def main() -> None:
@@ -54,6 +56,18 @@ def main() -> None:
     # picks the job up - if this process never imported server.main
     # itself, that lookup fails the first time a job actually arrives.
     from . import main  # noqa: F401
+
+    from . import credits, jobs
+
+    def recover_abandoned_jobs() -> None:
+        while True:
+            try:
+                jobs.recover_stale(credits.refund)
+            except Exception as exc:  # the worker must keep processing jobs
+                print(f"stale-job recovery failed: {exc}", file=sys.stderr)
+            time.sleep(60)
+
+    threading.Thread(target=recover_abandoned_jobs, name="job-recovery", daemon=True).start()
 
     worker = Worker([task_queue.get_queue()], connection=task_queue._connection())
     worker.work()

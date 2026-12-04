@@ -191,6 +191,15 @@ class AdaptationJob(Base):
     # never merged - the writer always has the full current picture, not
     # a delta to apply.
     progress_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Refreshed by workers while a job is alive.  This is deliberately
+    # separate from created_at: a chapter can legitimately run for longer
+    # than the retention window.
+    heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Paid async jobs carry enough metadata for a recovery worker to refund
+    # them after a process crash.  Zero means the job is free/anonymous.
+    refund_amount: Mapped[int] = mapped_column(Integer, default=0)
+    refund_reference: Mapped[str | None] = mapped_column(String, nullable=True)
+    refund_pending: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

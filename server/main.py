@@ -1209,7 +1209,12 @@ def comics_adapt_start(request: ComicsAdaptRequest, http_request: Request) -> di
     try:
         # Job creation is part of dispatch: if the status store or queue is
         # unavailable, no paid request may leave the account debited.
-        jobs.create(job_id, owner_id=user_id)
+        jobs.create(
+            job_id,
+            owner_id=user_id,
+            refund_amount=debited or 0,
+            refund_reference=result_id,
+        )
         if task_queue.use_queue():
             task_queue.get_queue().enqueue(
                 _run_comics_job,

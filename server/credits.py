@@ -142,7 +142,48 @@ def refund(user_id: str, amount: int, reference: str | None = None) -> int | Non
     their own "refund" reason in the ledger rather than looking like an
     ordinary purchase.
     """
-    return grant(user_id, amount, reason="refund", reference=reference)
+    if amount <= 0:
+        raise ValueError(f"refund() amount must be positive, got {amount}")
+    if not _use_db():
+        return None
+
+    # Refunds are retried by stale-job recovery and may be attempted by more
+    # than one worker.  Serialize on the account row and make the ledger check
+    # part of the same transaction so a retry can never create a second grant.
+    from sqlalchemy import select
+
+    from . import db
+    from .db_models import CreditTransaction, User
+
+    with db.session_scope() as session:
+        user = session.execute(
+            select(User).where(User.id == uuid.UUID(user_id)).with_for_update()
+        ).scalar_one_or_none()
+        if user is None:
+            return None
+        if reference is not None:
+            existing = session.execute(
+                select(CreditTransaction).where(
+                    CreditTransaction.user_id == user.id,
+                    CreditTransaction.reason == "refund",
+                    CreditTransaction.reference == reference,
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                return user.credits
+        user.credits += amount
+        session.flush()
+        session.add(
+            CreditTransaction(
+                user_id=user.id,
+                amount=amount,
+                reason="refund",
+                reference=reference,
+                balance_after=user.credits,
+            )
+        )
+        session.commit()
+        return user.credits
 
 
 def list_transactions(user_id: str, limit: int = 50) -> list[dict]:

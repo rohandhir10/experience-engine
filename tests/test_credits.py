@@ -90,6 +90,15 @@ def test_refund_grants_with_a_distinct_reason(sqlite_db):
     assert row["amount"] == 10
 
 
+def test_refund_is_idempotent_for_the_same_reference(sqlite_db):
+    user_id = _make_user(credits_balance=0)
+
+    assert credits.refund(user_id, 10, reference="crashed-job") == 10
+    assert credits.refund(user_id, 10, reference="crashed-job") == 10
+    assert credits.get_balance(user_id) == 10
+    assert len(credits.list_transactions(user_id)) == 1
+
+
 def test_deduct_rejects_a_non_positive_amount(sqlite_db):
     user_id = _make_user(credits_balance=10)
     with pytest.raises(ValueError):

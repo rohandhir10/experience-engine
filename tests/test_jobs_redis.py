@@ -106,3 +106,18 @@ def test_redis_takes_priority_over_database_url(monkeypatch, _redis_backend):
 
     jobs.create("job-7")
     assert jobs.get("job-7")["status"] == "pending"
+
+
+def test_recover_stale_paid_job_hides_internal_metadata(_redis_backend, monkeypatch):
+    monkeypatch.setattr(jobs, "_STALE_AFTER_SECONDS", 0)
+    jobs.create("paid-job", owner_id="user-1", refund_amount=9, refund_reference="result-1")
+    refunds = []
+
+    assert jobs.recover_stale(lambda *args: refunds.append(args)) == 1
+    assert refunds == [("user-1", 9, "result-1")]
+    assert jobs.get("paid-job") == {
+        "status": "error",
+        "result": None,
+        "error": "The worker stopped before this chapter finished. Please try again.",
+        "progress": None,
+    }
