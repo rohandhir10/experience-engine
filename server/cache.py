@@ -65,6 +65,11 @@ _REDIS_CONN = None
 # starting now.
 CACHE_VERSION = "8"
 
+# Redraw output is image data, so its cache must be invalidated independently
+# when the inpainting/lettering pipeline changes. Keeping this separate from
+# the text-adaptation cache avoids evicting unrelated publisher results.
+COMICS_REDRAW_CACHE_VERSION = "2"
+
 
 def normalize_text(text: str) -> str:
     lines = [_WHITESPACE_RE.sub(" ", line).strip() for line in text.strip().splitlines()]
@@ -241,7 +246,7 @@ def comics_redraw_content_id(
     payload is cheap in practice.
     """
     hasher = hashlib.sha256()
-    hasher.update(b"comics_redraw::")
+    hasher.update(f"comics_redraw::v{COMICS_REDRAW_CACHE_VERSION}::".encode("utf-8"))
     hasher.update(image_bytes)
     hasher.update(f"::default_font={default_font or ''}".encode("utf-8"))
     for region in regions:

@@ -75,7 +75,16 @@ export async function pdfToImageFiles(
     const canvas = document.createElement("canvas");
     canvas.width = viewport.width;
     canvas.height = viewport.height;
-    await page.render({ canvas, viewport }).promise;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new PdfConversionError(pdfFile.name, `Could not create a canvas for page ${pageNumber}`);
+    }
+    // PDF.js versions disagree on whether `canvas` is part of RenderParameters.
+    // The stable browser API is the 2D context; the cast keeps this compatible
+    // with both the CI and locally installed declaration versions.
+    await page.render(
+      { canvasContext: context, viewport } as Parameters<typeof page.render>[0]
+    ).promise;
 
     const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {

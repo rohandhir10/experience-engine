@@ -235,6 +235,13 @@ def test_comics_redraw_content_id_is_deterministic():
     assert first == second
 
 
+def test_comics_redraw_content_id_includes_redraw_pipeline_version(monkeypatch):
+    original = cache.comics_redraw_content_id(b"fake-image", [_REDRAW_REGION])
+    monkeypatch.setattr(cache, "COMICS_REDRAW_CACHE_VERSION", "test-next")
+
+    assert cache.comics_redraw_content_id(b"fake-image", [_REDRAW_REGION]) != original
+
+
 def test_comics_redraw_content_id_differs_by_default_font():
     """A font change on an otherwise-identical (image, regions) request
     must be a cache MISS, not a hit - the request asked for a real

@@ -83,3 +83,22 @@ def test_rendered_qa_accepts_a_localized_render_change():
     )
 
     assert not any(issue["code"] == "render_no_change" for issue in report["issues"])
+
+
+def test_rendered_qa_flattens_transparent_pngs_before_comparing():
+    source = Image.new("RGBA", (240, 140), (255, 255, 255, 0))
+    rendered = source.copy()
+    rendered.paste((0, 0, 0, 255), (30, 30, 90, 60))
+    source_buffer = io.BytesIO()
+    rendered_buffer = io.BytesIO()
+    source.save(source_buffer, format="PNG")
+    rendered.save(rendered_buffer, format="PNG")
+
+    report = inspect_rendered_output(
+        source_buffer.getvalue(),
+        rendered_buffer.getvalue(),
+        [{"bbox": {"x": 20, "y": 20, "width": 100, "height": 60}, "adapted_text": "Hello."}],
+    )
+
+    assert not any(issue["code"] == "output_dimensions_changed" for issue in report["issues"])
+    assert not any(issue["code"] == "render_no_change" for issue in report["issues"])

@@ -118,8 +118,11 @@ def inspect_rendered_output(
     regions. It also checks that the rendered text area has usable tonal
     contrast.
     """
-    source = Image.open(io.BytesIO(source_bytes)).convert("RGB")
-    rendered = Image.open(io.BytesIO(rendered_bytes)).convert("RGB")
+    # Flatten transparency the same way the redraw pipeline does. Converting
+    # RGBA directly to RGB discards alpha against an implicit black background
+    # and can turn transparent PNGs into false-positive pixel diffs.
+    source = comics_inpaint.flatten_to_rgb(Image.open(io.BytesIO(source_bytes)))
+    rendered = comics_inpaint.flatten_to_rgb(Image.open(io.BytesIO(rendered_bytes)))
     if source.size != rendered.size:
         return {
             "status": "needs_review",
