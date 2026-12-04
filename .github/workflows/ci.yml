@@ -55,11 +55,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          # Next 16 requires Node >=20.9 - pinned explicitly (not the
-          # generic "20", which resolves to whatever latest 20.x
-          # actions/setup-node ships) so this floor can't silently
-          # regress if a future runner image ships an older 20.x.
-          node-version: "20.9"
+          # The current Vite/Rolldown toolchain requires Node 20.19+.
+          # Node 22 gives CI the supported runtime without depending on
+          # whichever patch release the runner happens to provide.
+          node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
 
